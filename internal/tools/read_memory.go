@@ -56,7 +56,7 @@ func (t *ReadMemoryTool) Name() string { return "read_memory" }
 // Description returns the text shown to the calling agent that explains what
 // the tool does and how to use it.
 func (t *ReadMemoryTool) Description() string {
-	return `Read a memory file's content. For an append-only kind (progress, decisions, or a custom append kind), returns every non-archived entry concatenated in date order. With with_ids: true, each entry is preceded by a "<!-- entry:N -->" line giving the id that edit_entry takes; these lines are never stored if the content is written back. With archived: true, it returns only the entries archive_memory archived instead, so with with_ids: true they can be replaced or deleted with edit_entry. The response is cut at max_bytes (default 1 MB) with a note saying so; load_project_context with since or max_entries reads part of a long log.`
+	return `Read a memory file's content. For an append-only kind (progress, decisions, or a custom append kind), returns every non-archived entry concatenated in date order. With with_ids: true, each entry is preceded by a "<!-- entry:N -->" line giving the id that edit_entry takes (<!-- entry:N author="client" --> when the MCP client that wrote it is known); these lines are never stored if the content is written back. With archived: true, it returns only the entries archive_memory archived instead, so with with_ids: true they can be replaced or deleted with edit_entry. The response is cut at max_bytes (default 1 MB) with a note saying so; load_project_context with since or max_entries reads part of a long log.`
 }
 
 // InputSchema returns the JSON Schema of the tool's arguments: an object
@@ -67,7 +67,7 @@ func (t *ReadMemoryTool) InputSchema() map[string]any {
 		"type": "object",
 		"properties": targetProperties(targetSchema{}, map[string]any{
 			"filename":  map[string]any{"type": "string", "description": "The file/kind to read (e.g. \"memory\", \"progress\", or a custom name)."},
-			"with_ids":  map[string]any{"type": "boolean", "description": "Put a \"<!-- entry:N -->\" line before each entry of an append-only kind, with the id edit_entry takes. No effect on overwrite-style files."},
+			"with_ids":  map[string]any{"type": "boolean", "description": "Put a \"<!-- entry:N -->\" line before each entry of an append-only kind, with the id edit_entry takes and, when known, the MCP client that wrote it (author=\"…\"). No effect on overwrite-style files."},
 			"archived":  map[string]any{"type": "boolean", "description": "Read only the archived entries of an append-only kind instead of the active ones. An overwrite-style file has no archived entries and is refused."},
 			"max_bytes": map[string]any{"type": "integer", "minimum": minContextBytes, "maximum": maxContextBytes, "description": "Size cap of the response in bytes (default 1048576, i.e. 1 MB). Longer content is cut at a line break, with a note."},
 		}),
@@ -190,7 +190,7 @@ func readMemoryContent(ctx context.Context, s *store.Store, project, subproject,
 			continue
 		}
 		if withIDs {
-			parts = append(parts, entryMarker(e.ID)+"\n"+e.Body)
+			parts = append(parts, entryMarker(e.ID, e.Author)+"\n"+e.Body)
 		} else {
 			parts = append(parts, e.Body)
 		}

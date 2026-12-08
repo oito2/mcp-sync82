@@ -243,14 +243,14 @@ sync82 recent --since 2026-12-01 --limit 50             # gravadas nessa data UT
 sync82 recent --json --path <vault>
 ```
 
-Cada entrada é uma linha, `<projeto>[/<subprojeto>]/<tipo>[<data>] #<id da entrada>  <primeira linha>` (`undated` para uma entrada sem cabeçalho de data; a primeira linha pula o cabeçalho de data e é cortada em 100 caracteres):
+Cada entrada é uma linha, `<projeto>[/<subprojeto>]/<tipo>[<data>] #<id da entrada>  <primeira linha>` (`undated` para uma entrada sem cabeçalho de data; `, by <cliente>` depois da data quando o cliente MCP que escreveu a entrada é conhecido — veja [Atribuição](../architecture/storage.md#atribuição); a primeira linha pula o cabeçalho de data e é cortada em 100 caracteres):
 
 ```text
-acme/progress[2026-12-08] #412  - backup before rewriting client configs
+acme/progress[2026-12-08, by claude-code] #412  - backup before rewriting client configs
 acme/web/decisions[2026-12-07] #409  - keep the stdio transport only
 ```
 
-Com `--json`, a saída é um array de objetos `{"project", "subproject", "kind", "entry_id", "entry_date", "created_at", "first_line"}` (`subproject` e `entry_date` são `""` quando não há; `created_at` é a hora UTC da gravação). Nada encontrado imprime `No entries found.` (`[]` com `--json`). Sem `--project` nem `--all`, o projeto e o vault dele vêm do `.sync82.json` da pasta atual (pastas acima não são procuradas); sem um ali, é erro de uso. `--all` e `--project` não leem o `.sync82.json`: usam o `--path` ou o vault padrão.
+Com `--json`, a saída é um array de objetos `{"project", "subproject", "kind", "entry_id", "entry_date", "created_at", "author", "first_line"}` (`subproject`, `entry_date` e `author` são `""` quando não há; `created_at` é a hora UTC da gravação). Nada encontrado imprime `No entries found.` (`[]` com `--json`). Sem `--project` nem `--all`, o projeto e o vault dele vêm do `.sync82.json` da pasta atual (pastas acima não são procuradas); sem um ali, é erro de uso. `--all` e `--project` não leem o `.sync82.json`: usam o `--path` ou o vault padrão.
 
 `search`, `context`, `health` e `recent` só leem: nunca criam um vault (um caminho onde não existe nenhum é erro) e nunca registram o último projeto usado. Eles não recebem `workspace_root` e nunca usam o projeto da última sessão: nomeie o projeto (o `recent` também lê o `.sync82.json` da pasta atual). Como o servidor, eles atualizam um vault com schema mais antigo ao abri-lo, e depois disso um sync82 mais antigo não consegue mais abri-lo.
 

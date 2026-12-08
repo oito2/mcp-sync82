@@ -579,7 +579,7 @@
         "type": "string"
       },
       "with_ids": {
-        "description": "Put a \"\u003c!-- entry:N --\u003e\" line before each entry of an append-only kind, with the id edit_entry takes. No effect on overwrite-style files.",
+        "description": "Put a \"\u003c!-- entry:N --\u003e\" line before each entry of an append-only kind, with the id edit_entry takes and, when known, the MCP client that wrote it (author=\"…\"). No effect on overwrite-style files.",
         "type": "boolean"
       },
       "workspace_root": {

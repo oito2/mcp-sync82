@@ -21,13 +21,19 @@ import (
 )
 
 // entryMarkerPattern matches a whole line holding only an entry id marker
-// such as "<!-- entry:42 -->", together with its line break.
-var entryMarkerPattern = regexp.MustCompile(`(?m)^[ \t]*<!-- entry:\d+ -->[ \t]*(\r?\n|$)`)
+// such as "<!-- entry:42 -->" or `<!-- entry:42 author="claude-code" -->`,
+// together with its line break.
+var entryMarkerPattern = regexp.MustCompile(`(?m)^[ \t]*<!-- entry:\d+(?: author="[^"\r\n]*")? -->[ \t]*(\r?\n|$)`)
 
 // entryMarker returns the HTML comment line that read_memory puts before
-// the entry with the given id when asked for entry ids.
-func entryMarker(id int64) string {
-	return fmt.Sprintf("<!-- entry:%d -->", id)
+// the entry with the given id when asked for entry ids, naming its author
+// when known (author is never empty after store.SanitizeAuthor and holds
+// no '"').
+func entryMarker(id int64, author string) string {
+	if author == "" {
+		return fmt.Sprintf("<!-- entry:%d -->", id)
+	}
+	return fmt.Sprintf(`<!-- entry:%d author="%s" -->`, id, author)
 }
 
 // stripEntryMarkers returns content without the entry id marker lines

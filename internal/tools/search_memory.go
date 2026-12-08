@@ -96,7 +96,7 @@ func (t *SearchMemoryTool) Name() string { return "search_memory" }
 // Description returns the text shown to the calling agent that explains what
 // the tool does and how to use it.
 func (t *SearchMemoryTool) Description() string {
-	return "Search memory files. By default (match \"words\") finds the documents and entries holding every word of the query, in any order, ignoring case and accents (\"decisao\" finds \"Decisão\"), best matches first; a word ending in \"*\" matches as a prefix (\"instal*\"). match \"phrase\" needs the words in that order; match \"exact\" finds a literal case-insensitive substring, for paths or identifiers with punctuation. kinds limits the search to some files; since/until to dated entries in a date range. No project given searches the whole vault; project only searches that project and all its subprojects; project+subproject searches just that subproject. Each match is labeled project/file:line, or project/file[YYYY-MM-DD]:line for an entry of a dated log (line counted within that entry)."
+	return "Search memory files. By default (match \"words\") finds the documents and entries holding every word of the query, in any order, ignoring case and accents (\"decisao\" finds \"Decisão\"), best matches first; a word ending in \"*\" matches as a prefix (\"instal*\"). match \"phrase\" needs the words in that order; match \"exact\" finds a literal case-insensitive substring, for paths or identifiers with punctuation. kinds limits the search to some files; since/until to dated entries in a date range. No project given searches the whole vault; project only searches that project and all its subprojects; project+subproject searches just that subproject. Each match is labeled project/file:line, or project/file[YYYY-MM-DD]:line for an entry of a dated log (line counted within that entry); \", by <client>\" is added inside the brackets when the MCP client that wrote the entry, or last wrote the file, is known."
 }
 
 // InputSchema returns the JSON Schema of the tool's arguments: an object
@@ -263,8 +263,15 @@ func (t *SearchMemoryTool) Execute(ctx context.Context, rawArgs any) (ToolResult
 	for i, r := range results {
 		r.Line, r.ContextBefore, r.ContextAfter = clipLine(r.Line), clipLines(r.ContextBefore), clipLines(r.ContextAfter)
 		location := FormatLabel(r.Project, r.Subproject) + "/" + r.Kind
+		var tags []string
 		if r.EntryDate != "" {
-			location += "[" + r.EntryDate + "]"
+			tags = append(tags, r.EntryDate)
+		}
+		if r.Author != "" {
+			tags = append(tags, "by "+r.Author)
+		}
+		if len(tags) > 0 {
+			location += "[" + strings.Join(tags, ", ") + "]"
 		}
 		line := fmt.Sprintf("%s:%d  %s", location, r.LineNumber, r.Line)
 		if args.ContextLines > 0 && (len(r.ContextBefore) > 0 || len(r.ContextAfter) > 0) {
@@ -278,7 +285,7 @@ func (t *SearchMemoryTool) Execute(ctx context.Context, rawArgs any) (ToolResult
 			line += "\nContext:\n" + strings.Join(ctxLines, "\n") + "\n---"
 		}
 		hit := searchHit{
-			Project: r.Project, Subproject: r.Subproject, File: r.Kind, EntryID: r.EntryID, EntryDate: r.EntryDate,
+			Project: r.Project, Subproject: r.Subproject, File: r.Kind, EntryID: r.EntryID, EntryDate: r.EntryDate, Author: r.Author,
 			Line: r.LineNumber, Text: r.Line, ContextBefore: r.ContextBefore, ContextAfter: r.ContextAfter,
 		}
 		cost, err := searchHitCost(hit, line, args.Format == "json")
@@ -326,6 +333,7 @@ func (t *SearchMemoryTool) OutputSchema() map[string]any {
 			"file":           schemaString(),
 			"entry_id":       schemaInteger(),
 			"entry_date":     schemaString(),
+			"author":         schemaString(),
 			"line":           schemaInteger(),
 			"text":           schemaString(),
 			"context_before": schemaArray(schemaString()),
@@ -350,14 +358,15 @@ type searchReport struct {
 	SubstringFallback bool `json:"substring_fallback,omitempty"`
 }
 
-// searchHit is one matching line in a searchReport, with its location and
-// the surrounding context lines when requested.
+// searchHit is one matching line in a searchReport, with its location,
+// its author when known, and the surrounding context lines when requested.
 type searchHit struct {
 	Project       string   `json:"project"`
 	Subproject    string   `json:"subproject,omitempty"`
 	File          string   `json:"file"`
 	EntryID       int64    `json:"entry_id,omitempty"`
 	EntryDate     string   `json:"entry_date,omitempty"`
+	Author        string   `json:"author,omitempty"`
 	Line          int      `json:"line"`
 	Text          string   `json:"text"`
 	ContextBefore []string `json:"context_before,omitempty"`

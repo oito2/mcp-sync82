@@ -18,6 +18,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,13 +31,17 @@ import (
 // with their line breaks, and that markers inside other text are kept.
 func TestStripEntryMarkers(t *testing.T) {
 	cases := map[string]string{
-		"<!-- entry:12 -->\n## 2026-01-01\n- a":                      "## 2026-01-01\n- a",
-		"<!-- entry:1 -->\r\nx\n\n  <!-- entry:22 -->  \ny":          "x\n\ny",
-		"text <!-- entry:3 --> inline":                               "text <!-- entry:3 --> inline",
-		"<!-- entry:abc -->\nnot a marker":                           "<!-- entry:abc -->\nnot a marker",
-		"ends with a marker\n<!-- entry:9 -->":                       "ends with a marker\n",
-		"## 2026-01-01\n- a\n\n<!-- entry:5 -->\n## 2026-01-02\n- b": "## 2026-01-01\n- a\n\n## 2026-01-02\n- b",
-		"no markers at all":                                          "no markers at all",
+		"<!-- entry:12 -->\n## 2026-01-01\n- a":                       "## 2026-01-01\n- a",
+		"<!-- entry:1 -->\r\nx\n\n  <!-- entry:22 -->  \ny":           "x\n\ny",
+		"text <!-- entry:3 --> inline":                                "text <!-- entry:3 --> inline",
+		"<!-- entry:abc -->\nnot a marker":                            "<!-- entry:abc -->\nnot a marker",
+		"ends with a marker\n<!-- entry:9 -->":                        "ends with a marker\n",
+		"## 2026-01-01\n- a\n\n<!-- entry:5 -->\n## 2026-01-02\n- b":  "## 2026-01-01\n- a\n\n## 2026-01-02\n- b",
+		"no markers at all":                                           "no markers at all",
+		"<!-- entry:7 author=\"claude-code\" -->\n## 2026-01-01\n- a": "## 2026-01-01\n- a",
+		"<!-- entry:7 author=\"\" -->\nx":                             "x",
+		"<!-- entry:7 author=claude -->\nnot a marker":                "<!-- entry:7 author=claude -->\nnot a marker",
+		"<!-- entry:7 by=\"claude\" -->\nnot a marker":                "<!-- entry:7 by=\"claude\" -->\nnot a marker",
 	}
 	for in, want := range cases {
 		if got := stripEntryMarkers(in); got != want {
@@ -92,7 +97,7 @@ func TestReadMemoryTool_WithIDsMarksEachEntry(t *testing.T) {
 	s, first, second := seedLog(t, r, mgr)
 
 	text := runTool(t, &ReadMemoryTool{Resolver: r, Stores: mgr}, map[string]any{"project": "acme", "filename": "progress", "with_ids": true}).Text
-	want := entryMarker(first) + "\n## 2026-01-01\n- entry 2026-01-01\n\n" + entryMarker(second) + "\n## 2026-02-01\n- entry 2026-02-01"
+	want := entryMarker(first, "") + "\n## 2026-01-01\n- entry 2026-01-01\n\n" + entryMarker(second, "") + "\n## 2026-02-01\n- entry 2026-02-01"
 	if text != want {
 		t.Fatalf("read_memory with_ids = %q, want %q", text, want)
 	}
@@ -131,7 +136,7 @@ func TestReadMemoryTool_ArchivedEntriesWithIDs(t *testing.T) {
 	read := &ReadMemoryTool{Resolver: r, Stores: mgr}
 
 	text := runTool(t, read, map[string]any{"project": "acme", "filename": "progress", "archived": true, "with_ids": true}).Text
-	if want := entryMarker(first) + "\n## 2026-01-01\n- entry 2026-01-01"; text != want {
+	if want := entryMarker(first, "") + "\n## 2026-01-01\n- entry 2026-01-01"; text != want {
 		t.Fatalf("read_memory archived with_ids = %q, want %q", text, want)
 	}
 	if text := runTool(t, read, map[string]any{"project": "acme", "filename": "progress", "archived": true}).Text; text != "## 2026-01-01\n- entry 2026-01-01" {
@@ -219,5 +224,50 @@ func TestSearchMemoryTool_JSONHitsCarryEntryID(t *testing.T) {
 	}
 	if len(report.Results) != 1 || report.Results[0].EntryID != second {
 		t.Fatalf("results = %+v, want one hit with entry_id %d", report.Results, second)
+	}
+}
+
+// TestReadMemoryTool_WithIDsNamesTheAuthor verifies that a marker names the
+// MCP client that wrote the entry when it is known, and that writing the
+// result back strips those markers and keeps each unchanged entry's author
+// while crediting the writer with the changed one.
+func TestReadMemoryTool_WithIDsNamesTheAuthor(t *testing.T) {
+	r, mgr := newToolTestEnv(t)
+	ctx := context.Background()
+	s, err := mgr.Get(ctx, r.DefaultDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.EnsureProject(ctx, "acme", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendEntry(store.WithAuthor(ctx, "claude-code"), "acme", "", "progress", "2026-01-01", "## 2026-01-01\n- a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendEntry(ctx, "acme", "", "progress", "2026-02-01", "## 2026-02-01\n- b"); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := s.ReadEntries(ctx, "acme", "", "progress", false)
+
+	text := runTool(t, &ReadMemoryTool{Resolver: r, Stores: mgr}, map[string]any{"project": "acme", "filename": "progress", "with_ids": true}).Text
+	want := fmt.Sprintf("<!-- entry:%d author=\"claude-code\" -->\n## 2026-01-01\n- a\n\n<!-- entry:%d -->\n## 2026-02-01\n- b", entries[0].ID, entries[1].ID)
+	if text != want {
+		t.Fatalf("read_memory with_ids = %q, want %q", text, want)
+	}
+
+	write := &WriteMemoryTool{Resolver: r, Stores: mgr}
+	parsed, err := write.Validate(mustJSON(t, map[string]any{"project": "acme", "filename": "progress", "content": strings.Replace(text, "- b", "- b, fixed", 1)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write.Execute(store.WithAuthor(ctx, "cursor"), parsed); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ = s.ReadEntries(ctx, "acme", "", "progress", false)
+	if len(entries) != 2 || entries[0].Body != "## 2026-01-01\n- a" || entries[1].Body != "## 2026-02-01\n- b, fixed" {
+		t.Fatalf("entries after writing back = %+v, want the markers stripped", entries)
+	}
+	if entries[0].Author != "claude-code" || entries[1].Author != "cursor" {
+		t.Errorf("authors after writing back = %q, %q; want claude-code kept and cursor for the changed entry", entries[0].Author, entries[1].Author)
 	}
 }

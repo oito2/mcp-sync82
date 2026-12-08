@@ -31,7 +31,9 @@ entries_fts        — full-text index over entries.body
 
 **`entries`** — one row per dated (or undated) entry for the two append-only kinds (`progress`, `decisions`) plus any custom append kind. `entry_date` is `NULL` for undated content — those entries sort last and are never picked up by `archive_memory`. `position` gives stable ordering among entries sharing the same date. The row's `id` is the entry id that `read_memory` (`with_ids: true`, with `archived: true` for archived rows), `search_memory` (JSON `entry_id`) and `edit_entry` use: unique within the vault and unchanged while the row exists, but not stable across a rewrite of the whole kind (`write_memory`, `update_project_memory`) or an `import_memory`, which delete the rows and insert new ones. Ids are never reused: `entries` and `projects` have `AUTOINCREMENT` keys, so a deleted row's id is never given to a new one. `edit_entry` only changes a row whose `project_id` and `kind` match the call, so an id from another project or file is reported as not found.
 
-**`schema_migrations`** — every schema version applied to this vault, each recorded once. Version 1 creates the tables above; version 2 lower-cases the project, subproject and kind names already stored (see [Names](#names) below); version 3 adds the full-text indexes and indexes the existing rows (see [Full-text search](#full-text-search) below); version 4 rebuilds `entries` and `projects` with `AUTOINCREMENT` keys, keeping every id, so ids are never reused. The migration framework lets a schema change ship safely to vaults that already exist, without re-running non-idempotent statements against them.
+**Authors** — `documents.author` and `entries.author` hold the name of the MCP client that wrote the row (see [Attribution](#attribution) below), `NULL` when it is not known.
+
+**`schema_migrations`** — every schema version applied to this vault, each recorded once. Version 1 creates the tables above; version 2 lower-cases the project, subproject and kind names already stored (see [Names](#names) below); version 3 adds the full-text indexes and indexes the existing rows (see [Full-text search](#full-text-search) below); version 4 rebuilds `entries` and `projects` with `AUTOINCREMENT` keys, keeping every id, so ids are never reused; version 5 adds the `author` column to `documents` and `entries`, `NULL` for the rows that already exist. The migration framework lets a schema change ship safely to vaults that already exist, without re-running non-idempotent statements against them.
 
 **`documents_fts`, `entries_fts`** — FTS5 full-text indexes with external content: they hold only the index, keyed by the `id` of the `documents`/`entries` row, and read the text from that row. Both use the `unicode61 remove_diacritics 2` tokenizer, so case and the accents of Latin letters are ignored. See [Full-text search](#full-text-search).
 
@@ -62,6 +64,14 @@ Every write looks its project up inside the same transaction that writes, so a p
 Reads don't use a transaction: a read looks the project up and then reads its rows in separate statements. A project deleted in between gives an empty or "not found" result, never another project's rows, since project and entry ids are never reused (`AUTOINCREMENT`, schema version 4).
 
 ---
+
+## Attribution
+
+Each write made through the MCP server records who made it: the name the client sent as `clientInfo.name` when it connected (for example `claude-code`), trimmed, without control characters or `"`, `<`, `>` and `\`, and cut at 64 characters. An entry keeps the name of the client that added it; `edit_entry` (`replace` or `supersede`) gives the entry, or the new entry, the editor's name; an `archive_memory` summary gets the archiving client's name. A document records its last writer. When a whole log is rewritten (`write_memory`, `update_project_memory`), an entry whose date and text didn't change keeps its author, and only the changed or new ones get the writer's name.
+
+Writes made by the CLI (`sync82 import`) and by `import_memory` record no author, and neither does a client that sends no name. Authors are shown by `read_memory` with `with_ids` (`<!-- entry:N author="claude-code" -->`), `search_memory` and `sync82 recent`; `load_project_context` leaves them out to keep the context short, and `export_memory` doesn't write them, so an export stays plain Markdown.
+
+A vault upgraded to schema version 5 can't be opened by sync82 v1.3.x or older: upgrade every sync82 that shares the vault together.
 
 ## See also
 

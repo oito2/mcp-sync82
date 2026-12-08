@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/oito2/mcp-sync82/internal/config"
+	"github.com/oito2/mcp-sync82/internal/store"
 )
 
 // TestSearchMemoryTool_ScopedToProjectAndSubprojects verifies the search
@@ -664,5 +665,50 @@ func TestSearchMemoryTool_ResponseCapCountsEncodedCopies(t *testing.T) {
 		if !ok || report.NextOffset == 0 || len(report.Results) == 0 {
 			t.Errorf("%s format: %d results, next offset %d; want a truncated page with a next offset", format, len(report.Results), report.NextOffset)
 		}
+	}
+}
+
+// TestSearchMemoryTool_NamesTheAuthor verifies that a match in an entry or
+// document written by a known MCP client is labeled ", by <client>" in the
+// text and carries author in the JSON report, and that one with no known
+// author has neither.
+func TestSearchMemoryTool_NamesTheAuthor(t *testing.T) {
+	r, mgr := newToolTestEnv(t)
+	ctx := context.Background()
+	s, err := mgr.Get(ctx, r.DefaultDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.EnsureProject(ctx, "acme", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendEntry(store.WithAuthor(ctx, "claude-code"), "acme", "", "progress", "2026-01-01", "## 2026-01-01\n- moved redis"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteDocument(store.WithAuthor(ctx, "cursor"), "acme", "", "memory", "uses redis"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendEntry(ctx, "acme", "", "decisions", "2026-01-02", "## 2026-01-02\n- keep redis"); err != nil {
+		t.Fatal(err)
+	}
+	search := &SearchMemoryTool{Resolver: r, Stores: mgr}
+
+	text := runTool(t, search, map[string]any{"query": "redis"}).Text
+	for _, want := range []string{"acme/progress[2026-01-01, by claude-code]:2  - moved redis", "acme/memory[by cursor]:1  uses redis", "acme/decisions[2026-01-02]:2  - keep redis"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text should contain %q, got:\n%s", want, text)
+		}
+	}
+
+	var report searchReport
+	if err := json.Unmarshal([]byte(runTool(t, search, map[string]any{"query": "redis", "format": "json"}).Text), &report); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, hit := range report.Results {
+		got[hit.File] = hit.Author
+	}
+	if got["progress"] != "claude-code" || got["memory"] != "cursor" || got["decisions"] != "" {
+		t.Errorf("JSON authors = %v, want claude-code, cursor and none", got)
 	}
 }

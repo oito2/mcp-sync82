@@ -86,9 +86,13 @@ func (t *ImportMemoryTool) Validate(raw json.RawMessage) (any, error) {
 // (a dry run against a missing vault previews the import as if the vault
 // were empty). A project taken only from the last session yields an error
 // result instead of being imported into; an unresolved project returns the
-// instructional result, and other failures are returned as errors.
+// instructional result, and other failures are returned as errors. The
+// imported rows record no author.
 func (t *ImportMemoryTool) Execute(ctx context.Context, rawArgs any) (ToolResult, error) {
 	args := rawArgs.(importMemoryArgs)
+	// Imported content was not written by the calling client, so it
+	// records no author.
+	ctx = store.WithAuthor(ctx, "")
 	ctxArgs := args.contextArgs()
 	resolve := t.Resolver.ResolveStoreCreating
 	if args.DryRun {

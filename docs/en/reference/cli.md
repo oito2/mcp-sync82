@@ -243,14 +243,14 @@ sync82 recent --since 2026-12-01 --limit 50             # written on that UTC da
 sync82 recent --json --path <vault>
 ```
 
-Each entry is one line, `<project>[/<subproject>]/<kind>[<date>] #<entry id>  <first line>` (`undated` for an entry without a date header; the first line skips the date header and is cut at 100 characters):
+Each entry is one line, `<project>[/<subproject>]/<kind>[<date>] #<entry id>  <first line>` (`undated` for an entry without a date header; `, by <client>` after the date when the MCP client that wrote the entry is known — see [Attribution](../architecture/storage.md#attribution); the first line skips the date header and is cut at 100 characters):
 
 ```text
-acme/progress[2026-12-08] #412  - backup before rewriting client configs
+acme/progress[2026-12-08, by claude-code] #412  - backup before rewriting client configs
 acme/web/decisions[2026-12-07] #409  - keep the stdio transport only
 ```
 
-With `--json`, the output is an array of `{"project", "subproject", "kind", "entry_id", "entry_date", "created_at", "first_line"}` objects (`subproject` and `entry_date` are `""` when there is none; `created_at` is the UTC write time). Nothing found prints `No entries found.` (`[]` with `--json`). Without `--project` or `--all`, the project and its vault come from the `.sync82.json` in the current directory (parent directories are not searched); with none there, it is a usage error. `--all` and `--project` don't read `.sync82.json`: they use `--path` or the default vault.
+With `--json`, the output is an array of `{"project", "subproject", "kind", "entry_id", "entry_date", "created_at", "author", "first_line"}` objects (`subproject`, `entry_date` and `author` are `""` when there is none; `created_at` is the UTC write time). Nothing found prints `No entries found.` (`[]` with `--json`). Without `--project` or `--all`, the project and its vault come from the `.sync82.json` in the current directory (parent directories are not searched); with none there, it is a usage error. `--all` and `--project` don't read `.sync82.json`: they use `--path` or the default vault.
 
 `search`, `context`, `health` and `recent` only read: they never create a vault (a path where none exists is an error) and never record the last used project. They take no `workspace_root` and never use the last session's project: name the project (`recent` also reads the current directory's `.sync82.json`). Like the server, they upgrade a vault with an older schema when they open it, after which an older sync82 can no longer open it.
 

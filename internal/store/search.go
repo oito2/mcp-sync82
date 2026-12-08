@@ -98,13 +98,15 @@ type SearchOptions struct {
 // and EntryDate its date ("" if undated); LineNumber is the 1-based line
 // within the document or entry body. Line is the matching line, and
 // ContextBefore and ContextAfter hold the surrounding lines when context was
-// requested.
+// requested. Author is the MCP client that wrote the entry, or last wrote
+// the document, "" when unknown.
 type SearchResult struct {
 	Project       string
 	Subproject    string
 	Kind          string
 	EntryID       int64
 	EntryDate     string
+	Author        string
 	LineNumber    int
 	Line          string
 	ContextBefore []string
@@ -122,13 +124,15 @@ type SearchInfo struct {
 
 // searchRow is one document or entry row read by a search: the owning project
 // and subproject names, the kind, the entry id (0 for documents), the entry
-// date (empty for documents and undated entries) and the text content.
+// date (empty for documents and undated entries), the author ("" when
+// unknown) and the text content.
 type searchRow struct {
 	project    string
 	subproject string
 	kind       string
 	entryID    int64
 	entryDate  string
+	author     string
 	content    string
 }
 
@@ -225,6 +229,7 @@ func (s *Store) SearchText(ctx context.Context, opts SearchOptions) ([]SearchRes
 				Kind:       r.kind,
 				EntryID:    r.entryID,
 				EntryDate:  r.entryDate,
+				Author:     r.author,
 				LineNumber: i + 1,
 				Line:       lines[i],
 			}
@@ -436,7 +441,7 @@ func (s *Store) fetchSubstringMatchRows(ctx context.Context, opts SearchOptions,
 	if opts.Since == "" && opts.Until == "" {
 		docFilter, docArgs := searchFilters("d", false, opts, projectIDs)
 		queries = append(queries, query{"documents", `
-		SELECT COALESCE(parent.name, p.name), CASE WHEN parent.id IS NOT NULL THEN p.name ELSE '' END, d.kind, 0, '', d.content
+		SELECT COALESCE(parent.name, p.name), CASE WHEN parent.id IS NOT NULL THEN p.name ELSE '' END, d.kind, 0, '', COALESCE(d.author, ''), d.content
 		FROM documents d
 		JOIN projects p ON p.id = d.project_id
 		LEFT JOIN projects parent ON parent.id = p.parent_id
@@ -447,7 +452,7 @@ func (s *Store) fetchSubstringMatchRows(ctx context.Context, opts SearchOptions,
 
 	entryFilter, entryArgs := searchFilters("e", true, opts, projectIDs)
 	queries = append(queries, query{"entries", `
-		SELECT COALESCE(parent.name, p.name), CASE WHEN parent.id IS NOT NULL THEN p.name ELSE '' END, e.kind, e.id, COALESCE(e.entry_date, ''), e.body
+		SELECT COALESCE(parent.name, p.name), CASE WHEN parent.id IS NOT NULL THEN p.name ELSE '' END, e.kind, e.id, COALESCE(e.entry_date, ''), COALESCE(e.author, ''), e.body
 		FROM entries e
 		JOIN projects p ON p.id = e.project_id
 		LEFT JOIN projects parent ON parent.id = p.parent_id
@@ -486,7 +491,7 @@ func (s *Store) fetchRankedRows(ctx context.Context, match string, opts SearchOp
 		docFilter, docArgs := searchFilters("d", false, opts, projectIDs)
 		branches = append(branches, `
 		SELECT COALESCE(parent.name, p.name) AS project, CASE WHEN parent.id IS NOT NULL THEN p.name ELSE '' END AS subproject,
-			d.kind AS kind, 0 AS entry_id, '' AS entry_date, d.content AS content,
+			d.kind AS kind, 0 AS entry_id, '' AS entry_date, COALESCE(d.author, '') AS author, d.content AS content,
 			bm25(documents_fts) AS score, 0 AS undated, 0 AS position, d.id AS row_id
 		FROM documents_fts
 		JOIN documents d ON d.id = documents_fts.rowid
@@ -498,7 +503,7 @@ func (s *Store) fetchRankedRows(ctx context.Context, match string, opts SearchOp
 	entryFilter, entryArgs := searchFilters("e", true, opts, projectIDs)
 	branches = append(branches, `
 		SELECT COALESCE(parent.name, p.name) AS project, CASE WHEN parent.id IS NOT NULL THEN p.name ELSE '' END AS subproject,
-			e.kind AS kind, e.id AS entry_id, COALESCE(e.entry_date, '') AS entry_date, e.body AS content,
+			e.kind AS kind, e.id AS entry_id, COALESCE(e.entry_date, '') AS entry_date, COALESCE(e.author, '') AS author, e.body AS content,
 			bm25(entries_fts) AS score, (e.entry_date IS NULL AND e.position >= 0) AS undated, e.position AS position, e.id AS row_id
 		FROM entries_fts
 		JOIN entries e ON e.id = entries_fts.rowid
@@ -507,7 +512,7 @@ func (s *Store) fetchRankedRows(ctx context.Context, match string, opts SearchOp
 		WHERE entries_fts MATCH ? AND e.archived = 0`+entryFilter)
 	args = append(append(args, match), entryArgs...)
 
-	query := `SELECT project, subproject, kind, entry_id, entry_date, content FROM (` +
+	query := `SELECT project, subproject, kind, entry_id, entry_date, author, content FROM (` +
 		strings.Join(branches, "\n\t\tUNION ALL") + `)
 		ORDER BY score, project, subproject, kind, undated, entry_date, position, row_id
 		LIMIT ?`
@@ -567,7 +572,7 @@ func (s *Store) readSearchRows(ctx context.Context, query string, args []any, ro
 			return n, false, nil
 		}
 		var r searchRow
-		if err := result.Scan(&r.project, &r.subproject, &r.kind, &r.entryID, &r.entryDate, &r.content); err != nil {
+		if err := result.Scan(&r.project, &r.subproject, &r.kind, &r.entryID, &r.entryDate, &r.author, &r.content); err != nil {
 			return n, false, fmt.Errorf("scan search row: %w", err)
 		}
 		*total += len(r.content)

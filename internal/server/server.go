@@ -198,7 +198,7 @@ func adapt(t tools.Tool, logger *slog.Logger, onProjectsChanged func()) mcp.Tool
 			return errorResult(verr.Error()), nil
 		}
 
-		toolResult, eerr := t.Execute(ctx, args)
+		toolResult, eerr := t.Execute(store.WithAuthor(ctx, clientName(req)), args)
 		if eerr != nil {
 			return errorResult(clientMessage(logger, t.Name(), eerr)), nil
 		}
@@ -215,6 +215,20 @@ func adapt(t tools.Tool, logger *slog.Logger, onProjectsChanged func()) mcp.Tool
 			IsError:           toolResult.IsError,
 		}, nil
 	}
+}
+
+// clientName returns the name the MCP client gave in its initialize
+// request (clientInfo.name), the author its writes record, or "" when the
+// request carries no session or the client sent no name.
+func clientName(req *mcp.CallToolRequest) string {
+	if req == nil || req.Session == nil {
+		return ""
+	}
+	params := req.Session.InitializeParams()
+	if params == nil || params.ClientInfo == nil {
+		return ""
+	}
+	return params.ClientInfo.Name
 }
 
 // errorResult builds a tool result flagged as an error, with msg as its

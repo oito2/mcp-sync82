@@ -47,13 +47,15 @@ const entryOrder = ` ORDER BY (entry_date IS NULL AND position >= 0), entry_date
 // unique within the vault, stable for the life of the row (rewriting the
 // whole kind, or importing it, creates new rows) and never given to another
 // row, even after this one is deleted. EntryDate is empty when
-// the entry is undated.
+// the entry is undated. Author is the MCP client that wrote the entry (see
+// WithAuthor), "" when unknown.
 type Entry struct {
 	ID        int64
 	EntryDate string // "", if undated
 	Body      string
 	Archived  bool
 	CreatedAt string
+	Author    string
 }
 
 // AppendEntry inserts one new, non-archived entry with the given date (empty
@@ -74,21 +76,21 @@ func (s *Store) AppendEntry(ctx context.Context, project, subproject, kind, entr
 
 // appendEntrySQL inserts one non-archived entry at the next insertion
 // position of its (project, kind). Arguments: project id, kind, entry date
-// (NULL for undated), body, creation time, then project id and kind again
-// for the position subquery.
+// (NULL for undated), body, creation time, author (NULL when unknown), then
+// project id and kind again for the position subquery.
 const appendEntrySQL = `
-	INSERT INTO entries (project_id, kind, entry_date, body, archived, created_at, position)
-	VALUES (?, ?, ?, ?, 0, ?,
+	INSERT INTO entries (project_id, kind, entry_date, body, archived, created_at, author, position)
+	VALUES (?, ?, ?, ?, 0, ?, ?,
 		(SELECT COALESCE(MAX(position), -1) + 1 FROM entries WHERE project_id = ? AND kind = ?))`
 
 // appendEntryIn inserts one non-archived entry of (projectID, kind) with
-// entryDate ("" for undated) and body at the next insertion position, on db
-// (a transaction when it must apply with other writes). The position is
-// computed in the same statement, so concurrent appends never share one.
-// kind must be normalized. It returns the new entry's id, or the database
-// error.
+// entryDate ("" for undated), body and ctx's author (see WithAuthor) at the
+// next insertion position, on db (a transaction when it must apply with
+// other writes). The position is computed in the same statement, so
+// concurrent appends never share one. kind must be normalized. It returns
+// the new entry's id, or the database error.
 func appendEntryIn(ctx context.Context, db execer, projectID int64, kind, entryDate, body string) (int64, error) {
-	res, err := db.ExecContext(ctx, appendEntrySQL, projectID, kind, nullableString(entryDate), body, now(), projectID, kind)
+	res, err := db.ExecContext(ctx, appendEntrySQL, projectID, kind, nullableString(entryDate), body, now(), authorFrom(ctx), projectID, kind)
 	if err != nil {
 		return 0, err
 	}
@@ -131,13 +133,20 @@ func (s *Store) replaceEntries(ctx context.Context, project, subproject, kind st
 // replaceEntriesIn deletes the (projectID, kind) entries rows whose archived
 // flag equals archived and inserts sections in their place with that flag,
 // positioned after every remaining row. A Preamble section gets
-// preamblePosition. kind must be normalized. db should be a transaction so
-// the delete and the inserts apply together. It returns the first database
-// error.
+// preamblePosition. A section with the same date and body as a deleted row
+// keeps that row's author, so rewriting a log only credits ctx's author
+// (see WithAuthor) with the sections it changed or added; each deleted row
+// lends its author once. kind must be normalized. db should be a
+// transaction so the delete and the inserts apply together. It returns the
+// first database error.
 func replaceEntriesIn(ctx context.Context, db execer, projectID int64, kind string, sections []EntrySection, archived bool) error {
 	flag := 0
 	if archived {
 		flag = 1
+	}
+	kept, err := entryAuthorsIn(ctx, db, projectID, kind, flag)
+	if err != nil {
+		return err
 	}
 	if _, err := db.ExecContext(ctx,
 		`DELETE FROM entries WHERE project_id = ? AND kind = ? AND archived = ?`, projectID, kind, flag,
@@ -153,20 +162,55 @@ func replaceEntriesIn(ctx context.Context, db execer, projectID int64, kind stri
 	}
 
 	createdAt := now()
+	author := authorFrom(ctx)
 	for i, section := range sections {
 		position := base + i
 		if section.Preamble {
 			position = preamblePosition
 		}
+		sectionAuthor := author
+		key := entryKey{date: section.Date, body: section.Body}
+		if authors := kept[key]; len(authors) > 0 {
+			sectionAuthor, kept[key] = nullableString(authors[0]), authors[1:]
+		}
 		if _, err := db.ExecContext(ctx,
-			`INSERT INTO entries (project_id, kind, entry_date, body, archived, created_at, position)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			projectID, kind, nullableString(section.Date), section.Body, flag, createdAt, position,
+			`INSERT INTO entries (project_id, kind, entry_date, body, archived, created_at, author, position)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			projectID, kind, nullableString(section.Date), section.Body, flag, createdAt, sectionAuthor, position,
 		); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// entryKey identifies an entry's content: its date ("" for undated) and
+// body.
+type entryKey struct {
+	date, body string
+}
+
+// entryAuthorsIn returns the authors ("" when unknown) of the (projectID,
+// kind) entries whose archived flag is flag, grouped by entryKey, in
+// reading order. It returns the database error, if any.
+func entryAuthorsIn(ctx context.Context, db execer, projectID int64, kind string, flag int) (map[entryKey][]string, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT COALESCE(entry_date, ''), body, COALESCE(author, '') FROM entries
+		 WHERE project_id = ? AND kind = ? AND archived = ?`+entryOrder, projectID, kind, flag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[entryKey][]string)
+	for rows.Next() {
+		var k entryKey
+		var author string
+		if err := rows.Scan(&k.date, &k.body, &author); err != nil {
+			return nil, err
+		}
+		out[k] = append(out[k], author)
+	}
+	return out, rows.Err()
 }
 
 // KindWrite is one kind's new content in a WriteKinds batch: Document for an
@@ -235,7 +279,7 @@ func appendEntriesIn(ctx context.Context, db execer, projectID int64, kind strin
 }
 
 // entryColumns are the entries columns scanEntries reads, in its order.
-const entryColumns = `id, entry_date, body, archived, created_at`
+const entryColumns = `id, entry_date, body, archived, created_at, COALESCE(author, '')`
 
 // scanEntries reads every row of rows, selected with entryColumns, as
 // Entry values, and closes rows. It returns the first scan or iteration
@@ -247,7 +291,7 @@ func scanEntries(rows *sql.Rows) ([]Entry, error) {
 		var e Entry
 		var date sql.NullString
 		var archived int
-		if err := rows.Scan(&e.ID, &date, &e.Body, &archived, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &date, &e.Body, &archived, &e.CreatedAt, &e.Author); err != nil {
 			return nil, fmt.Errorf("scan entry row: %w", err)
 		}
 		e.EntryDate, e.Archived = date.String, archived != 0
@@ -362,9 +406,9 @@ func readEntryIn(ctx context.Context, db execer, projectID int64, kind string, i
 	var date sql.NullString
 	var archived int
 	err := db.QueryRowContext(ctx,
-		`SELECT entry_date, body, archived, created_at FROM entries WHERE id = ? AND project_id = ? AND kind = ?`,
+		`SELECT entry_date, body, archived, created_at, COALESCE(author, '') FROM entries WHERE id = ? AND project_id = ? AND kind = ?`,
 		id, projectID, kind,
-	).Scan(&date, &e.Body, &archived, &e.CreatedAt)
+	).Scan(&date, &e.Body, &archived, &e.CreatedAt, &e.Author)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Entry{}, fmt.Errorf("entry not found: %s/%s entry %d: %w", where, kind, id, ErrNotFound)
 	}
@@ -384,11 +428,11 @@ func readEntryIn(ctx context.Context, db execer, projectID int64, kind string, i
 func (s *Store) UpdateEntry(ctx context.Context, project, subproject, kind string, id int64, body string, entryDate *string) error {
 	project, subproject, kind = normalizeName(project), normalizeName(subproject), normalizeName(kind)
 	return s.withProjectTx(ctx, project, subproject, func(tx *sql.Tx, projectID int64) error {
-		query := `UPDATE entries SET body = ? WHERE id = ? AND project_id = ? AND kind = ?`
-		args := []any{body, id, projectID, kind}
+		query := `UPDATE entries SET body = ?, author = ? WHERE id = ? AND project_id = ? AND kind = ?`
+		args := []any{body, authorFrom(ctx), id, projectID, kind}
 		if entryDate != nil {
-			query = `UPDATE entries SET body = ?, entry_date = ? WHERE id = ? AND project_id = ? AND kind = ?`
-			args = []any{body, nullableString(*entryDate), id, projectID, kind}
+			query = `UPDATE entries SET body = ?, author = ?, entry_date = ? WHERE id = ? AND project_id = ? AND kind = ?`
+			args = []any{body, authorFrom(ctx), nullableString(*entryDate), id, projectID, kind}
 		}
 		res, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
@@ -702,7 +746,7 @@ func (s *Store) RecentEntries(ctx context.Context, scope SearchScope, since stri
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT e.id, e.entry_date, e.body, e.created_at, e.kind,
+	query := `SELECT e.id, e.entry_date, e.body, e.created_at, COALESCE(e.author, ''), e.kind,
 		COALESCE(parent.name, p.name), CASE WHEN p.parent_id IS NULL THEN '' ELSE p.name END
 		FROM entries e
 		JOIN projects p ON p.id = e.project_id
@@ -726,7 +770,7 @@ func (s *Store) RecentEntries(ctx context.Context, scope SearchScope, since stri
 	for rows.Next() {
 		var e RecentEntry
 		var date sql.NullString
-		if err := rows.Scan(&e.ID, &date, &e.Body, &e.CreatedAt, &e.Kind, &e.Project, &e.Subproject); err != nil {
+		if err := rows.Scan(&e.ID, &date, &e.Body, &e.CreatedAt, &e.Author, &e.Kind, &e.Project, &e.Subproject); err != nil {
 			return nil, fmt.Errorf("scan recent entry: %w", err)
 		}
 		e.EntryDate = date.String

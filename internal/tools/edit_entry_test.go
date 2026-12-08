@@ -34,7 +34,7 @@ func TestEditEntryTool_Replace(t *testing.T) {
 	tool := &EditEntryTool{Resolver: r, Stores: mgr}
 
 	result := runTool(t, tool, map[string]any{"project": "acme", "filename": "progress", "entry_id": first, "action": "replace",
-		"content": entryMarker(first) + "\n## 2026-01-01\n- entry fixed"})
+		"content": entryMarker(first, "") + "\n## 2026-01-01\n- entry fixed"})
 	if result.IsError || !strings.HasPrefix(result.Text, fmt.Sprintf("Replaced entry %d in acme/progress", first)) {
 		t.Fatalf("result = %+v", result)
 	}

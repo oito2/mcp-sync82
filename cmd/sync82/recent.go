@@ -34,7 +34,8 @@ const (
 	maxRecentLimit     = 200
 )
 
-// recentItem is one entry of the "sync82 recent --json" report.
+// recentItem is one entry of the "sync82 recent --json" report. Author is
+// the MCP client that wrote the entry, "" when unknown.
 type recentItem struct {
 	Project    string `json:"project"`
 	Subproject string `json:"subproject"`
@@ -42,6 +43,7 @@ type recentItem struct {
 	EntryID    int64  `json:"entry_id"`
 	EntryDate  string `json:"entry_date"`
 	CreatedAt  string `json:"created_at"`
+	Author     string `json:"author"`
 	FirstLine  string `json:"first_line"`
 }
 
@@ -51,7 +53,9 @@ type recentItem struct {
 // named by --project, of every project with --all, or otherwise of the
 // project the .sync82.json in the working directory names (with its vault).
 // Each entry is one line "<project>[/<subproject>]/<kind>[<date>] #<id>
-// <first line>", or, with --json, an object of a JSON array. It never
+// <first line>", with ", by <client>" after the date when the MCP client
+// that wrote the entry is known, or, with --json, an object of a JSON
+// array. It never
 // records the last used project. It returns 0 on success (no entry
 // included), 1 on a failure such as a missing vault or project, and 2 on
 // invalid arguments.
@@ -131,7 +135,7 @@ func RunRecent(ctx context.Context, args []string, deps memoryCmdDeps) int {
 		for i, e := range entries {
 			items[i] = recentItem{
 				Project: e.Project, Subproject: e.Subproject, Kind: e.Kind, EntryID: e.ID,
-				EntryDate: e.EntryDate, CreatedAt: e.CreatedAt, FirstLine: tools.EntryPreview(e.Body),
+				EntryDate: e.EntryDate, CreatedAt: e.CreatedAt, Author: e.Author, FirstLine: tools.EntryPreview(e.Body),
 			}
 		}
 		out, err := json.MarshalIndent(items, "", "  ")
@@ -150,6 +154,9 @@ func RunRecent(ctx context.Context, args []string, deps memoryCmdDeps) int {
 		date := e.EntryDate
 		if date == "" {
 			date = "undated"
+		}
+		if e.Author != "" {
+			date += ", by " + e.Author
 		}
 		fmt.Fprintf(deps.Stdout, "%s/%s[%s] #%d  %s\n", tools.FormatLabel(e.Project, e.Subproject), e.Kind, date, e.ID, tools.EntryPreview(e.Body))
 	}

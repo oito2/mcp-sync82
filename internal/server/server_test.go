@@ -46,6 +46,7 @@ type fakeTool struct {
 
 	validateCalledWith json.RawMessage
 	executeCalledWith  any
+	executeAuthor      string // store.Author of the context Execute got
 }
 
 // Name, Description and InputSchema return the configured tool name,
@@ -66,10 +67,12 @@ func (f *fakeTool) Validate(raw json.RawMessage) (any, error) {
 	return parsed, nil
 }
 
-// Execute records args, then panics with panicOnExecute when set, fails with
-// execErr when set, and otherwise returns execResult.
-func (f *fakeTool) Execute(_ context.Context, args any) (tools.ToolResult, error) {
+// Execute records args and the author of ctx, then panics with
+// panicOnExecute when set, fails with execErr when set, and otherwise
+// returns execResult.
+func (f *fakeTool) Execute(ctx context.Context, args any) (tools.ToolResult, error) {
 	f.executeCalledWith = args
+	f.executeAuthor = store.Author(ctx)
 	if f.panicOnExecute != nil {
 		panic(f.panicOnExecute)
 	}
@@ -324,6 +327,20 @@ func TestCallTool_Success(t *testing.T) {
 	}
 	if parsed["anything"] != "goes" {
 		t.Fatalf("Execute did not receive the validated arguments: %+v", parsed)
+	}
+}
+
+// TestCallTool_PassesTheClientNameAsAuthor verifies that a tool runs with
+// the name the client gave in its initialize request as the author of its
+// writes.
+func TestCallTool_PassesTheClientNameAsAuthor(t *testing.T) {
+	tool := &fakeTool{name: "echo", schema: map[string]any{"type": "object"}}
+	cs := connect(t, []tools.Tool{tool})
+	if _, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool.name, Arguments: map[string]any{}}); err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if tool.executeAuthor != "test-client" {
+		t.Errorf("author = %q, want the client name %q", tool.executeAuthor, "test-client")
 	}
 }
 

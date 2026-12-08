@@ -16,6 +16,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/oito2/mcp-sync82/internal/config"
+	"github.com/oito2/mcp-sync82/internal/store"
 )
 
 // TestRecent_ListsNewestEntries verifies the text and JSON output of
@@ -54,10 +56,10 @@ func TestRecent_ListsNewestEntries(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &items) != nil || len(items) != 1 {
 		t.Fatalf("recent --json in a workspace = %d, %q, %q", code, out, stderr)
 	}
-	if it := items[0]; it.Project != "beta" || it.Subproject != "" || it.Kind != "decisions" || it.EntryID != 2 || it.EntryDate != "2026-11-02" || it.CreatedAt == "" || it.FirstLine != "- chose `sqlite`" {
+	if it := items[0]; it.Project != "beta" || it.Subproject != "" || it.Kind != "decisions" || it.EntryID != 2 || it.EntryDate != "2026-11-02" || it.CreatedAt == "" || it.Author != "" || it.FirstLine != "- chose `sqlite`" {
 		t.Errorf("JSON item = %+v", it)
 	}
-	for _, key := range []string{`"project"`, `"subproject"`, `"kind"`, `"entry_id"`, `"entry_date"`, `"created_at"`, `"first_line"`} {
+	for _, key := range []string{`"project"`, `"subproject"`, `"kind"`, `"entry_id"`, `"entry_date"`, `"created_at"`, `"author"`, `"first_line"`} {
 		if !strings.Contains(out, key) {
 			t.Errorf("JSON lacks %s: %s", key, out)
 		}
@@ -121,5 +123,31 @@ func TestRecent_Errors(t *testing.T) {
 	}
 	if code, out, _ := runCLI(t, "help"); code != 0 || !strings.Contains(out, "  recent ") {
 		t.Errorf("help lacks recent: %d %q", code, out)
+	}
+}
+
+// TestRecent_NamesTheAuthor verifies that "sync82 recent" names the MCP
+// client that wrote an entry, after its date in the text and as author in
+// the JSON report.
+func TestRecent_NamesTheAuthor(t *testing.T) {
+	vault := seedQueryVault(t)
+	ctx := context.Background()
+	s, err := store.Open(ctx, vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AppendEntry(store.WithAuthor(ctx, "claude-code"), "acme", "", "decisions", "2026-11-03", "## 2026-11-03\n- keep redis"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	code, out, stderr := runCLI(t, "recent", "--project", "acme", "--limit", "1")
+	if code != 0 || out != "acme/decisions[2026-11-03, by claude-code] #2  - keep redis\n" {
+		t.Errorf("recent = %d, %q, %q", code, out, stderr)
+	}
+	code, out, _ = runCLI(t, "recent", "--project", "acme", "--limit", "1", "--json")
+	var items []recentItem
+	if code != 0 || json.Unmarshal([]byte(out), &items) != nil || len(items) != 1 || items[0].Author != "claude-code" {
+		t.Errorf("recent --json = %d, %q; want author claude-code", code, out)
 	}
 }

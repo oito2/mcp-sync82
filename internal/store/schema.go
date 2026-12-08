@@ -39,6 +39,16 @@ var migrations = []migration{
 	{version: 2, stmts: lowercaseNamesV2},
 	{version: 3, stmts: fullTextSearchV3},
 	{version: 4, stmts: idsNeverReusedV4},
+	{version: 5, stmts: authorsV5},
+}
+
+// authorsV5 adds the author column to entries and documents: the name of
+// the MCP client that last wrote the row (see WithAuthor), NULL when it is
+// not known — rows written before this version, by the CLI or by an
+// import.
+var authorsV5 = []string{
+	`ALTER TABLE entries ADD COLUMN author TEXT NULL`,
+	`ALTER TABLE documents ADD COLUMN author TEXT NULL`,
 }
 
 // idsNeverReusedV4 rebuilds entries and projects with an AUTOINCREMENT key,

@@ -160,6 +160,8 @@ func TestMigrate_LowercasesExistingNames(t *testing.T) {
 		`INSERT INTO documents (project_id, kind, content, updated_at) VALUES (1, 'Memory', 'kept', 'x')`,
 		`INSERT INTO entries (project_id, kind, entry_date, body, archived, created_at, position) VALUES (1, 'Progress', '2026-01-01', 'log', 0, 'x', 0)`,
 		`DELETE FROM schema_migrations WHERE version >= 2`,
+		`ALTER TABLE entries DROP COLUMN author`,
+		`ALTER TABLE documents DROP COLUMN author`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
@@ -210,6 +212,8 @@ func TestMigrate_CaseVariantsDoNotCollide(t *testing.T) {
 		`INSERT INTO projects (name, parent_id, created_at) VALUES ('Foo', NULL, 'x'), ('FOO', NULL, 'x')`,
 		`INSERT INTO documents (project_id, kind, content, updated_at) VALUES (1, 'Plan', 'a', 'x'), (1, 'PLAN', 'b', 'x')`,
 		`DELETE FROM schema_migrations WHERE version >= 2`,
+		`ALTER TABLE entries DROP COLUMN author`,
+		`ALTER TABLE documents DROP COLUMN author`,
 	} {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)

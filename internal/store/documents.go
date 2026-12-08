@@ -42,16 +42,18 @@ func (s *Store) WriteDocument(ctx context.Context, project, subproject, kind, co
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // writeDocument upserts the document identified by (projectID, kind) with
-// content and the current time as its update time. kind must already be
-// normalized. It returns the database error, if any.
+// content, the current time as its update time and ctx's author (see
+// WithAuthor) as its author, so a document records its last writer. kind
+// must already be normalized. It returns the database error, if any.
 func writeDocument(ctx context.Context, db execer, projectID int64, kind, content string) error {
 	_, err := db.ExecContext(ctx, `
-		INSERT INTO documents (project_id, kind, content, updated_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT(project_id, kind) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at`,
-		projectID, kind, content, now())
+		INSERT INTO documents (project_id, kind, content, updated_at, author) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(project_id, kind) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at, author = excluded.author`,
+		projectID, kind, content, now(), authorFrom(ctx))
 	return err
 }
 

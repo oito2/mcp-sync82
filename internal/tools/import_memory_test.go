@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/oito2/mcp-sync82/internal/config"
+	"github.com/oito2/mcp-sync82/internal/store"
 )
 
 // TestImportMemoryTool_ImportsIntoNewProject verifies that importing a
@@ -290,5 +291,32 @@ func TestImportMemoryTool_RejectsInvalidProjectNames(t *testing.T) {
 	}
 	if projects, err := s.ListTopLevelProjects(ctx); err != nil || len(projects) != 0 {
 		t.Fatalf("projects = %+v, err = %v; want none created", projects, err)
+	}
+}
+
+// TestImportMemoryTool_RecordsNoAuthor verifies that imported content
+// records no author, even when the calling client has a name.
+func TestImportMemoryTool_RecordsNoAuthor(t *testing.T) {
+	r, mgr := newToolTestEnv(t)
+	ctx := store.WithAuthor(context.Background(), "claude-code")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "progress.md"), []byte("## 2026-01-01\n- imported"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tool := &ImportMemoryTool{Resolver: r, Stores: mgr}
+	parsed, err := tool.Validate(mustJSON(t, map[string]string{"project": "acme", "input_dir": dir}))
+	if err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if _, err := tool.Execute(ctx, parsed); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	s, err := mgr.Get(ctx, r.DefaultDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := s.ReadEntries(ctx, "acme", "", "progress", false)
+	if err != nil || len(entries) != 1 || entries[0].Author != "" {
+		t.Fatalf("imported entries = %+v, %v; want one with no author", entries, err)
 	}
 }

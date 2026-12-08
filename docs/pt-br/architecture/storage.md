@@ -31,7 +31,9 @@ entries_fts        — índice de texto completo sobre entries.body
 
 **`entries`** — uma linha por entrada datada (ou não-datada) pros dois kinds só-anexa (`progress`, `decisions`) mais qualquer kind customizado de anexação. `entry_date` é `NULL` pra conteúdo não-datado — essas entradas ordenam por último e nunca são pegas por `archive_memory`. `position` dá uma ordenação estável entre entradas que compartilham a mesma data. O `id` da linha é o id de entrada que `read_memory` (`with_ids: true`, com `archived: true` para as linhas arquivadas), `search_memory` (`entry_id` no JSON) e `edit_entry` usam: único dentro do vault e inalterado enquanto a linha existir, mas não estável depois de reescrever o kind inteiro (`write_memory`, `update_project_memory`) ou de um `import_memory`, que apagam as linhas e inserem novas. Ids nunca são reaproveitados: `entries` e `projects` têm chaves `AUTOINCREMENT`, então o id de uma linha apagada nunca é dado a uma nova. O `edit_entry` só altera uma linha cujo `project_id` e `kind` batem com a chamada, então um id de outro projeto ou arquivo é reportado como não encontrado.
 
-**`schema_migrations`** — toda versão de schema aplicada a esse vault, cada uma registrada uma vez. A versão 1 cria as tabelas acima; a versão 2 converte para minúsculas os nomes de projeto, subprojeto e kind já armazenados (veja [Nomes](#nomes) abaixo); a versão 3 cria os índices de texto completo e indexa as linhas que já existem (veja [Busca de texto completo](#busca-de-texto-completo) abaixo); a versão 4 recria `entries` e `projects` com chaves `AUTOINCREMENT`, mantendo todos os ids, para que ids nunca sejam reaproveitados. O framework de migração permite que uma mudança de schema seja aplicada com segurança a vaults que já existem, sem re-executar declarações não-idempotentes contra eles.
+**Autores** — `documents.author` e `entries.author` guardam o nome do cliente MCP que escreveu a linha (veja [Atribuição](#atribuição) abaixo), `NULL` quando não é conhecido.
+
+**`schema_migrations`** — toda versão de schema aplicada a esse vault, cada uma registrada uma vez. A versão 1 cria as tabelas acima; a versão 2 converte para minúsculas os nomes de projeto, subprojeto e kind já armazenados (veja [Nomes](#nomes) abaixo); a versão 3 cria os índices de texto completo e indexa as linhas que já existem (veja [Busca de texto completo](#busca-de-texto-completo) abaixo); a versão 4 recria `entries` e `projects` com chaves `AUTOINCREMENT`, mantendo todos os ids, para que ids nunca sejam reaproveitados; a versão 5 adiciona a coluna `author` a `documents` e `entries`, `NULL` para as linhas que já existem. O framework de migração permite que uma mudança de schema seja aplicada com segurança a vaults que já existem, sem re-executar declarações não-idempotentes contra eles.
 
 **`documents_fts`, `entries_fts`** — índices de texto completo FTS5 com conteúdo externo: guardam só o índice, chaveado pelo `id` da linha de `documents`/`entries`, e leem o texto dessa linha. Os dois usam o tokenizer `unicode61 remove_diacritics 2`, então maiúsculas/minúsculas e os acentos de letras latinas são ignorados. Veja [Busca de texto completo](#busca-de-texto-completo).
 
@@ -62,6 +64,14 @@ Toda escrita busca o seu projeto dentro da mesma transação que escreve, então
 Leituras não usam transação: uma leitura busca o projeto e depois lê as linhas dele em comandos separados. Um projeto apagado nesse meio-tempo dá um resultado vazio ou "não encontrado", nunca as linhas de outro projeto, já que ids de projeto e de entrada nunca são reutilizados (`AUTOINCREMENT`, schema versão 4).
 
 ---
+
+## Atribuição
+
+Cada escrita feita pelo servidor MCP registra quem a fez: o nome que o cliente enviou como `clientInfo.name` ao se conectar (por exemplo `claude-code`), sem espaços nas pontas, sem caracteres de controle nem `"`, `<`, `>` e `\`, e cortado em 64 caracteres. Uma entrada guarda o nome do cliente que a adicionou; o `edit_entry` (`replace` ou `supersede`) dá à entrada, ou à nova entrada, o nome de quem editou; um resumo do `archive_memory` recebe o nome do cliente que arquivou. Um documento registra quem o escreveu por último. Quando um log inteiro é reescrito (`write_memory`, `update_project_memory`), uma entrada cuja data e texto não mudaram mantém seu autor, e só as alteradas ou novas recebem o nome de quem escreveu.
+
+Escritas feitas pela CLI (`sync82 import`) e pelo `import_memory` não registram autor, e nem as de um cliente que não envia nome. Os autores aparecem no `read_memory` com `with_ids` (`<!-- entry:N author="claude-code" -->`), no `search_memory` e no `sync82 recent`; o `load_project_context` os deixa de fora para o contexto ficar curto, e o `export_memory` não os escreve, então uma exportação continua Markdown simples.
+
+Um vault atualizado para a versão 5 do schema não pode ser aberto pelo sync82 v1.3.x ou anterior: atualize juntos todos os sync82 que compartilham o vault.
 
 ## Veja também
 

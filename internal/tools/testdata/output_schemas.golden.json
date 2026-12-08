@@ -207,6 +207,9 @@
       "results": {
         "items": {
           "properties": {
+            "author": {
+              "type": "string"
+            },
             "context_after": {
               "items": {
                 "type": "string"
