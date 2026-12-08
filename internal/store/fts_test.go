@@ -99,7 +99,7 @@ func TestFoldText_MatchesTheFTS5Tokenizer(t *testing.T) {
 			if err := s.db.QueryRow(`SELECT group_concat(term, '|') FROM probe_vocab`).Scan(&indexed); err != nil {
 				t.Fatal(err)
 			}
-			if got := strings.Join(tokenize(word), "|"); got != indexed {
+			if got := strings.Join(Tokenize(word), "|"); got != indexed {
 				t.Errorf("U+%04X %c: tokenize = %q, FTS5 indexes %q", r, r, got, indexed)
 			}
 		}
@@ -527,7 +527,7 @@ func TestTokenize_MatchesFTS5WhereThePrefilterRelies(t *testing.T) {
 		if err := s.db.QueryRow(`SELECT coalesce(group_concat(term, '|'), '') FROM (SELECT term FROM probe_vocab ORDER BY term)`).Scan(&indexed); err != nil {
 			t.Fatal(err)
 		}
-		tokens := tokenize(word)
+		tokens := Tokenize(word)
 		slices.Sort(tokens)
 		if got := strings.Join(slices.Compact(tokens), "|"); got != indexed {
 			t.Errorf("U+%04X %c: tokenize = %q, FTS5 indexes %q", r, r, got, indexed)

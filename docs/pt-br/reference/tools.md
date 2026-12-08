@@ -307,6 +307,7 @@ Também reporta **avisos** — memória que pode estar desatualizada. Avisos nun
 | `undated_entries` | `progress` ou `decisions` tem entradas sem data — um título antes da primeira entrada datada não conta. O `archive_memory` nunca as arquiva; o `edit_entry` pode dar a elas um cabeçalho `## YYYY-MM-DD`. |
 | `large_history` | `progress` ou `decisions` tem mais de 200 entradas datadas ativas — o `archive_memory` mantém pequeno o contexto carregado. |
 | `empty_log` | `progress` ou `decisions` ainda não tem nenhuma entrada — registre o trabalho com `update_project_memory` ou `append_memory`. |
+| `near_duplicate` | Duas entradas ativas de um arquivo append-only (`progress`, `decisions` ou um tipo append personalizado) dizem quase a mesma coisa: pelo menos 85% das palavras distintas delas são compartilhadas (similaridade de Jaccard das palavras como a busca as normaliza, sem as linhas de cabeçalho de data), cada uma com pelo menos 8 palavras distintas. A mensagem cita os ids das duas entradas e o aviso os traz em `entry_ids`, para que uma seja mesclada na outra com o `edit_entry`. Só as 500 entradas ativas mais recentes de cada arquivo são comparadas, e no máximo 10 pares por arquivo são reportados, os mais parecidos primeiro. |
 
 No relatório em texto, os avisos vêm depois da lista de arquivos, sob `Warnings:`, uma linha `- <arquivo>: <mensagem>` cada.
 
@@ -464,7 +465,7 @@ Essas quatro tools declaram um **output schema** (`outputSchema` no `tools/list`
 | `vault` | string | Caminho do vault resolvido. |
 | `healthy` | boolean | `true` quando os seis arquivos padrão existem (caso contrário o resultado é marcado como `isError`). |
 | `files` | object | Um boolean por arquivo padrão: `memory`, `architecture`, `stack`, `decisions`, `progress`, `next_steps`. |
-| `warnings` | array | Um objeto por aviso, com `file`, `check` (`stale`, `template`, `undated_entries`, `large_history`) e `message` — omitido quando não há nenhum. |
+| `warnings` | array | Um objeto por aviso, com `file`, `check` (`stale`, `template`, `undated_entries`, `large_history`, `empty_log`, `near_duplicate`) e `message`, mais `entry_ids` (os ids das duas entradas) no `near_duplicate` — omitido quando não há nenhum. |
 
 Com `all_projects: true`:
 

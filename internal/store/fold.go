@@ -140,9 +140,9 @@ var ftsDiacritics = &unicode.RangeTable{R16: []unicode.Range16{
 	{Lo: 0x0330, Hi: 0x0331, Stride: 1},
 }}
 
-// tokenize splits s into folded tokens, the same words the FTS5 index
+// Tokenize splits s into folded tokens, the same words the FTS5 index
 // holds for s.
-func tokenize(s string) []string {
+func Tokenize(s string) []string {
 	var tokens []string
 	for _, field := range strings.FieldsFunc(s, func(r rune) bool { return !isTokenRune(r) }) {
 		if t := foldText(field); t != "" {
@@ -167,7 +167,7 @@ type searchTerm struct {
 func parseSearchTerms(query string) []searchTerm {
 	var terms []searchTerm
 	for _, word := range strings.Fields(query) {
-		tokens := tokenize(word)
+		tokens := Tokenize(word)
 		for i, t := range tokens {
 			terms = append(terms, searchTerm{text: t, prefix: i == len(tokens)-1 && strings.HasSuffix(word, "*")})
 		}
@@ -226,7 +226,7 @@ func termMatches(tok string, term searchTerm) bool {
 // lineHasAnyTerm reports whether one of the tokens of line matches one of
 // terms.
 func lineHasAnyTerm(line string, terms []searchTerm) bool {
-	for _, tok := range tokenize(line) {
+	for _, tok := range Tokenize(line) {
 		for _, term := range terms {
 			if termMatches(tok, term) {
 				return true
@@ -239,7 +239,7 @@ func lineHasAnyTerm(line string, terms []searchTerm) bool {
 // lineHasPhrase reports whether the tokens of line hold terms as a
 // consecutive sequence.
 func lineHasPhrase(line string, terms []searchTerm) bool {
-	tokens := tokenize(line)
+	tokens := Tokenize(line)
 	for start := 0; start+len(terms) <= len(tokens); start++ {
 		matched := true
 		for i, term := range terms {

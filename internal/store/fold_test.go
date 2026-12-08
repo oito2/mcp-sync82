@@ -39,7 +39,7 @@ func BenchmarkFoldText(b *testing.B) {
 func BenchmarkTokenize(b *testing.B) {
 	b.SetBytes(int64(len(benchmarkLine)))
 	for b.Loop() {
-		tokenize(benchmarkLine)
+		Tokenize(benchmarkLine)
 	}
 }
 

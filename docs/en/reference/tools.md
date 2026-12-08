@@ -307,6 +307,7 @@ It also reports **warnings** — memory that may be out of date. Warnings never 
 | `undated_entries` | `progress` or `decisions` holds undated entries — a title before the first dated entry doesn't count. `archive_memory` never archives them; `edit_entry` can give them a `## YYYY-MM-DD` header. |
 | `large_history` | `progress` or `decisions` holds more than 200 active dated entries — `archive_memory` keeps the loaded context small. |
 | `empty_log` | `progress` or `decisions` has no entry yet — record the work with `update_project_memory` or `append_memory`. |
+| `near_duplicate` | Two active entries of an append-only file (`progress`, `decisions` or a custom append kind) say nearly the same thing: at least 85% of their distinct words are shared (Jaccard similarity of the words as search folds them, date header lines left out), each having at least 8 distinct words. The message names both entry ids and the warning carries them as `entry_ids`, so one can be merged into the other with `edit_entry`. Only the 500 most recent active entries of each file are compared, and at most 10 pairs per file are reported, most similar first. |
 
 In the text report the warnings come after the file list, under `Warnings:`, one `- <file>: <message>` line each.
 
@@ -464,7 +465,7 @@ These four tools declare an **output schema** (`outputSchema` in `tools/list`) d
 | `vault` | string | Resolved vault path. |
 | `healthy` | boolean | `true` when all six standard files exist (the result is flagged `isError` otherwise). |
 | `files` | object | One boolean per standard file: `memory`, `architecture`, `stack`, `decisions`, `progress`, `next_steps`. |
-| `warnings` | array | One object per warning, with `file`, `check` (`stale`, `template`, `undated_entries`, `large_history`) and `message` — omitted when there are none. |
+| `warnings` | array | One object per warning, with `file`, `check` (`stale`, `template`, `undated_entries`, `large_history`, `empty_log`, `near_duplicate`) and `message`, plus `entry_ids` (the two entry ids) for `near_duplicate` — omitted when there are none. |
 
 With `all_projects: true`:
 

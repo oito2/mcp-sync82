@@ -40,9 +40,16 @@
                       "template",
                       "undated_entries",
                       "large_history",
-                      "empty_log"
+                      "empty_log",
+                      "near_duplicate"
                     ],
                     "type": "string"
+                  },
+                  "entry_ids": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
                   },
                   "file": {
                     "type": "string"
@@ -83,9 +90,16 @@
                 "template",
                 "undated_entries",
                 "large_history",
-                "empty_log"
+                "empty_log",
+                "near_duplicate"
               ],
               "type": "string"
+            },
+            "entry_ids": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
             },
             "file": {
               "type": "string"

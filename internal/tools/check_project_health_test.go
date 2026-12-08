@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -501,5 +502,83 @@ func TestCheckProjectHealthTool_FreshProjectIsHealthy(t *testing.T) {
 	res = runTool(t, tool, map[string]any{"project": "bare"})
 	if !res.IsError || !strings.Contains(res.Text, "Use init_project_memory to write the missing files") {
 		t.Errorf("a bare project: isError=%v\n%s", res.IsError, res.Text)
+	}
+}
+
+// TestNearDuplicates verifies which pairs nearDuplicates reports: similar
+// enough entries with enough words, their header lines ignored, most
+// similar first, at most nearDuplicateMaxPairs of them.
+func TestNearDuplicates(t *testing.T) {
+	const text = "switched the release workflow to keyless cosign signing with github oidc tokens"
+	entries := []store.Entry{
+		{ID: 1, Body: "## 2026-01-01\n- " + text},
+		{ID: 2, Body: "## 2026-03-09\n- " + strings.ToUpper(text)},                   // same words, other date and case: 100%
+		{ID: 3, Body: "- " + text + " today"},                                        // one word more: 12/13 = 92%
+		{ID: 4, Body: "- " + strings.Replace(text, "github oidc tokens", "keys", 1)}, // too different
+		{ID: 5, Body: "## 2026-01-01\n- a short note on one two three"},              // 7 words: skipped
+		{ID: 6, Body: "## 2026-01-02\n- a short note on one two three"},
+	}
+	got := nearDuplicates(entries)
+	var pairs []string
+	for _, p := range got {
+		pairs = append(pairs, fmt.Sprintf("%d-%d %d%%", p.first, p.second, int(p.similarity*100)))
+	}
+	want := []string{"1-2 100%", "1-3 92%", "2-3 92%"}
+	if !slices.Equal(pairs, want) {
+		t.Errorf("nearDuplicates = %q, want %q", pairs, want)
+	}
+
+	var many []store.Entry
+	for i := range 6 {
+		many = append(many, store.Entry{ID: int64(i + 1), Body: "- " + text})
+	}
+	if got := nearDuplicates(many); len(got) != nearDuplicateMaxPairs || got[0].first != 1 || got[0].second != 2 {
+		t.Errorf("6 identical entries: %d pairs starting %+v; want %d, from 1-2", len(got), got[0], nearDuplicateMaxPairs)
+	}
+}
+
+// TestCheckProjectHealthTool_WarnsAboutNearDuplicates verifies that pairs of
+// nearly identical active entries are reported per append-only kind, custom
+// kinds included, with their entry ids, that archived entries are left out,
+// and that the project stays healthy.
+func TestCheckProjectHealthTool_WarnsAboutNearDuplicates(t *testing.T) {
+	r, mgr := newToolTestEnv(t)
+	s := seedHealthyProject(t, r, mgr, time.Now().UTC().Format("2006-01-02"))
+	ctx := context.Background()
+	const text = "chose sqlite with fts5 for the vault because it needs no server or network"
+	for _, e := range []struct{ kind, date string }{
+		{"decisions", "2020-01-01"}, // archived below
+		{"decisions", "2026-11-01"},
+		{"decisions", "2026-11-02"},
+		{"notes", "2026-11-03"},
+		{"notes", "2026-11-04"},
+	} {
+		if err := s.AppendEntry(ctx, "acme", "", e.kind, e.date, "## "+e.date+"\n- "+text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.ArchiveEntries(ctx, "acme", "", "decisions", "2021-01-01", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	result := runTool(t, &CheckProjectHealthTool{Resolver: r, Stores: mgr}, map[string]any{"project": "acme", "format": "json"})
+	var report healthReport
+	if err := json.Unmarshal([]byte(result.Text), &report); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range report.Warnings {
+		if w.Check == checkNearDuplicate {
+			got = append(got, fmt.Sprintf("%s %v", w.File, w.EntryIDs))
+			if !strings.Contains(w.Message, fmt.Sprintf("entries %d and %d are 100%% alike", w.EntryIDs[0], w.EntryIDs[1])) {
+				t.Errorf("message = %q", w.Message)
+			}
+		}
+	}
+	if want := []string{"decisions [4 5]", "notes [6 7]"}; !slices.Equal(got, want) || !report.Healthy || result.IsError {
+		t.Errorf("near_duplicate warnings = %q, healthy %v; want %q and healthy", got, report.Healthy, want)
+	}
+	if text := runTool(t, &CheckProjectHealthTool{Resolver: r, Stores: mgr}, map[string]any{"project": "acme"}).Text; !strings.Contains(text, "- decisions: entries 4 and 5 are 100% alike; if one repeats the other") {
+		t.Errorf("text report lacks the decisions warning:\n%s", text)
 	}
 }

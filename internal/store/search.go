@@ -280,7 +280,7 @@ func rowHasTerms(content string, terms []searchTerm, mode SearchMode) bool {
 	if mode == SearchPhrase {
 		return lineHasPhrase(content, terms)
 	}
-	tokens := tokenize(content)
+	tokens := Tokenize(content)
 	for _, term := range terms {
 		if !slices.ContainsFunc(tokens, func(tok string) bool { return termMatches(tok, term) }) {
 			return false

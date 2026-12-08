@@ -16,6 +16,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -36,7 +37,8 @@ import (
 // decisions) with no entry yet only gets an empty_log warning. It also
 // reports warnings that never make the project unhealthy: a current-state
 // document left behind by newer log entries, a standard document still empty
-// or holding the blank template, undated log entries and a long active log.
+// or holding the blank template, undated log entries, a long active log
+// and nearly identical entries.
 type CheckProjectHealthTool struct {
 	Resolver *Resolver
 	Stores   *store.Manager
@@ -71,15 +73,18 @@ const (
 	checkUndatedEntries = "undated_entries"
 	checkLargeHistory   = "large_history"
 	checkEmptyLog       = "empty_log"
+	checkNearDuplicate  = "near_duplicate"
 )
 
 // healthWarning is one problem check_project_health reports without making
 // the project unhealthy: the file it concerns, which check found it and a
-// message telling the agent what to do.
+// message telling the agent what to do. EntryIDs names the entries a
+// near_duplicate warning concerns, for edit_entry.
 type healthWarning struct {
-	File    string `json:"file"`
-	Check   string `json:"check"`
-	Message string `json:"message"`
+	File     string  `json:"file"`
+	Check    string  `json:"check"`
+	Message  string  `json:"message"`
+	EntryIDs []int64 `json:"entry_ids,omitempty"`
 }
 
 // Name returns the MCP tool name, "check_project_health".
@@ -88,7 +93,7 @@ func (t *CheckProjectHealthTool) Name() string { return "check_project_health" }
 // Description returns the text shown to the calling agent that explains what
 // the tool does and how to use it.
 func (t *CheckProjectHealthTool) Description() string {
-	return "Report which of the six standard memory files exist for a project. A missing current-state file (memory, architecture, stack, next_steps) makes the project unhealthy; progress or decisions with no entry yet only gets a warning. Other warnings point at memory that may be out of date: a current-state file (memory, architecture, stack, next_steps) not updated for stale_days (default 30) while progress or decisions got newer entries, a standard file still empty or holding the blank template, undated progress/decisions entries, and a log with more than 200 active entries. With all_projects: true it checks every project and subproject of the vault instead, one line each, then the details of the ones that are not healthy. Returns an error result (isError: true) when the project (or any project) is unhealthy (a current-state file is missing) — a deliberate signal for the calling agent to act on, not a crash; warnings alone never make it unhealthy."
+	return "Report which of the six standard memory files exist for a project. A missing current-state file (memory, architecture, stack, next_steps) makes the project unhealthy; progress or decisions with no entry yet only gets a warning. Other warnings point at memory that may be out of date: a current-state file (memory, architecture, stack, next_steps) not updated for stale_days (default 30) while progress or decisions got newer entries, a standard file still empty or holding the blank template, undated progress/decisions entries, a log with more than 200 active entries, and pairs of nearly identical entries in an append-only file (near_duplicate, with their entry_ids for edit_entry). With all_projects: true it checks every project and subproject of the vault instead, one line each, then the details of the ones that are not healthy. Returns an error result (isError: true) when the project (or any project) is unhealthy (a current-state file is missing) — a deliberate signal for the calling agent to act on, not a crash; warnings alone never make it unhealthy."
 }
 
 // InputSchema returns the JSON Schema of the tool's arguments: an object
@@ -387,8 +392,10 @@ func VaultHealthText(report VaultHealthReport) string {
 // updated more than staleDays days ago and progress or decisions has a dated
 // entry after that day. Each log gets an undated_entries warning for undated
 // entries other than a preamble and a large_history warning above
-// largeHistoryLength active dated entries. Store failures are returned as
-// errors.
+// largeHistoryLength active dated entries. Last, every kind stored as
+// entries (progress and decisions first, then the custom ones by name) gets
+// a near_duplicate warning for each pair of its most recent active entries
+// that nearDuplicates finds. Store failures are returned as errors.
 func healthWarnings(ctx context.Context, s *store.Store, project, subproject string, modes map[string]store.KindStorage, staleDays int) ([]healthWarning, error) {
 	var warnings []healthWarning
 	newestEntry := ""
@@ -450,6 +457,32 @@ func healthWarnings(ctx context.Context, s *store.Store, project, subproject str
 				st.Dated)})
 		}
 	}
+
+	logKinds := []string{"progress", "decisions"}
+	var custom []string
+	for k, mode := range modes {
+		if mode == store.KindStorageEntries && !slices.Contains(logKinds, k) {
+			custom = append(custom, k)
+		}
+	}
+	slices.Sort(custom)
+	for _, k := range append(logKinds, custom...) {
+		if modes[k] != store.KindStorageEntries {
+			continue
+		}
+		entries, err := s.ReadEntriesSince(ctx, project, subproject, k, "", nearDuplicateMaxEntries)
+		if err != nil {
+			return nil, err
+		}
+		if len(entries) > nearDuplicateMaxEntries {
+			entries = entries[len(entries)-nearDuplicateMaxEntries:]
+		}
+		for _, p := range nearDuplicates(entries) {
+			warnings = append(warnings, healthWarning{File: k, Check: checkNearDuplicate, EntryIDs: []int64{p.first, p.second}, Message: fmt.Sprintf(
+				"entries %d and %d are %d%% alike; if one repeats the other, keep one with edit_entry (replace it with the merged text, delete the other)",
+				p.first, p.second, int(p.similarity*100))})
+		}
+	}
 	return warnings, nil
 }
 
@@ -492,9 +525,10 @@ type healthReport struct {
 // VaultHealthReport with all_projects. Both hold vault and healthy.
 func (t *CheckProjectHealthTool) OutputSchema() map[string]any {
 	warning := schemaObject(map[string]any{
-		"file":    schemaString(),
-		"check":   map[string]any{"type": "string", "enum": []string{checkStale, checkTemplate, checkUndatedEntries, checkLargeHistory, checkEmptyLog}},
-		"message": schemaString(),
+		"file":      schemaString(),
+		"check":     map[string]any{"type": "string", "enum": []string{checkStale, checkTemplate, checkUndatedEntries, checkLargeHistory, checkEmptyLog, checkNearDuplicate}},
+		"message":   schemaString(),
+		"entry_ids": schemaArray(map[string]any{"type": "integer"}),
 	}, "file", "check", "message")
 	return schemaObject(map[string]any{
 		"project":  schemaString(),
@@ -510,4 +544,88 @@ func (t *CheckProjectHealthTool) OutputSchema() map[string]any {
 			"warnings":   schemaArray(warning),
 		}, "project", "healthy", "missing", "warnings")),
 	}, "vault", "healthy")
+}
+
+// Bounds of the near_duplicate check: entries are near duplicates when the
+// Jaccard similarity of their token sets is at least nearDuplicateSimilarity
+// and each has at least nearDuplicateMinTokens distinct tokens. Only the
+// nearDuplicateMaxEntries most recent active entries of a kind are compared,
+// and at most nearDuplicateMaxPairs pairs are reported per kind.
+const (
+	nearDuplicateSimilarity = 0.85
+	nearDuplicateMinTokens  = 8
+	nearDuplicateMaxEntries = 500
+	nearDuplicateMaxPairs   = 10
+)
+
+// nearDuplicatePair is two entries of one kind whose texts are nearly the
+// same, with the Jaccard similarity of their token sets.
+type nearDuplicatePair struct {
+	first, second int64
+	similarity    float64
+}
+
+// nearDuplicates returns the pairs of entries whose texts are nearly the
+// same, most similar first (ties by entry id), at most
+// nearDuplicateMaxPairs of them. Each entry is reduced to the set of its
+// folded words, as the search index splits them, without its
+// "## YYYY-MM-DD" header lines; entries with fewer than
+// nearDuplicateMinTokens distinct words are skipped. Two entries are near
+// duplicates when the Jaccard similarity of their sets (shared words over
+// all words) is at least nearDuplicateSimilarity.
+func nearDuplicates(entries []store.Entry) []nearDuplicatePair {
+	type tokenSet struct {
+		id     int64
+		tokens []string // sorted, distinct
+	}
+	var sets []tokenSet
+	for _, e := range entries {
+		tokens := store.Tokenize(dateHeaderPattern.ReplaceAllString(e.Body, ""))
+		slices.Sort(tokens)
+		tokens = slices.Compact(tokens)
+		if len(tokens) >= nearDuplicateMinTokens {
+			sets = append(sets, tokenSet{e.ID, tokens})
+		}
+	}
+	var pairs []nearDuplicatePair
+	for i := range sets {
+		for j := i + 1; j < len(sets); j++ {
+			a, b := sets[i].tokens, sets[j].tokens
+			// The similarity can't exceed the smaller set's share of the
+			// larger one, so pairs whose sizes differ too much are skipped.
+			if float64(min(len(a), len(b))) < nearDuplicateSimilarity*float64(max(len(a), len(b))) {
+				continue
+			}
+			shared := 0
+			for x, y := 0, 0; x < len(a) && y < len(b); {
+				switch {
+				case a[x] == b[y]:
+					shared++
+					x++
+					y++
+				case a[x] < b[y]:
+					x++
+				default:
+					y++
+				}
+			}
+			if sim := float64(shared) / float64(len(a)+len(b)-shared); sim >= nearDuplicateSimilarity {
+				first, second := min(sets[i].id, sets[j].id), max(sets[i].id, sets[j].id)
+				pairs = append(pairs, nearDuplicatePair{first, second, sim})
+			}
+		}
+	}
+	slices.SortFunc(pairs, func(p, q nearDuplicatePair) int {
+		if c := cmp.Compare(q.similarity, p.similarity); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(p.first, q.first); c != 0 {
+			return c
+		}
+		return cmp.Compare(p.second, q.second)
+	})
+	if len(pairs) > nearDuplicateMaxPairs {
+		pairs = pairs[:nearDuplicateMaxPairs]
+	}
+	return pairs
 }
