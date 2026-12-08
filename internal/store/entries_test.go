@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -672,5 +673,99 @@ func TestWriteKinds_AppendAddsAfterExistingEntries(t *testing.T) {
 	}
 	if content, ok, _ := s.ReadDocument(ctx, "acme", "", "memory"); !ok || content != "state" {
 		t.Fatalf("memory = %q (ok=%v)", content, ok)
+	}
+}
+
+// TestRecentEntries verifies RecentEntries: newest write first with the id
+// breaking ties, archived entries left out, each entry's project,
+// subproject and kind, the project, subproject and whole-vault scopes,
+// since, limit, and an unknown project.
+func TestRecentEntries(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	for _, p := range [][2]string{{"acme", ""}, {"acme", "web"}, {"beta", ""}} {
+		if _, _, err := s.EnsureProject(ctx, p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, e := range []struct{ project, subproject, kind, date, body, createdAt string }{
+		{"acme", "", "progress", "2020-01-01", "## 2020-01-01\n- old, archived", "2026-12-01T10:00:00Z"},
+		{"acme", "", "progress", "2026-12-01", "## 2026-12-01\n- acme first", "2026-12-01T10:00:00Z"},
+		{"acme", "web", "decisions", "2026-12-02", "## 2026-12-02\n- web decision", "2026-12-03T09:00:00Z"},
+		{"beta", "", "progress", "", "beta undated", "2026-12-02T08:00:00Z"},
+		{"acme", "", "progress", "2026-12-04", "## 2026-12-04\n- acme tie", "2026-12-01T10:00:00Z"},
+	} {
+		if err := s.AppendEntry(ctx, e.project, e.subproject, e.kind, e.date, e.body); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE entries SET created_at = ? WHERE id = (SELECT MAX(id) FROM entries)`, e.createdAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.ArchiveEntries(ctx, "acme", "", "progress", "2021-01-01", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	label := func(es []RecentEntry) []string {
+		var out []string
+		for _, e := range es {
+			out = append(out, fmt.Sprintf("%d %s/%s/%s", e.ID, e.Project, e.Subproject, e.Kind))
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name  string
+		scope SearchScope
+		since string
+		limit int
+		want  []string
+	}{
+		{"whole vault", SearchScope{}, "", 10, []string{"3 acme/web/decisions", "4 beta//progress", "5 acme//progress", "2 acme//progress"}},
+		{"project with subprojects", SearchScope{Project: "acme"}, "", 10, []string{"3 acme/web/decisions", "5 acme//progress", "2 acme//progress"}},
+		{"subproject only", SearchScope{Project: "acme", Subproject: "web"}, "", 10, []string{"3 acme/web/decisions"}},
+		{"since", SearchScope{}, "2026-12-02", 10, []string{"3 acme/web/decisions", "4 beta//progress"}},
+		{"limit", SearchScope{}, "", 2, []string{"3 acme/web/decisions", "4 beta//progress"}},
+	} {
+		got, err := s.RecentEntries(ctx, c.scope, c.since, c.limit)
+		if err != nil || !slices.Equal(label(got), c.want) {
+			t.Errorf("%s: RecentEntries = %q, %v; want %q", c.name, label(got), err, c.want)
+		}
+	}
+	got, _ := s.RecentEntries(ctx, SearchScope{Project: "beta"}, "", 1)
+	if len(got) != 1 || got[0].EntryDate != "" || got[0].Body != "beta undated" || got[0].CreatedAt != "2026-12-02T08:00:00Z" {
+		t.Errorf("beta entry = %+v, want the undated entry with its body and write time", got)
+	}
+	if _, err := s.RecentEntries(ctx, SearchScope{Project: "ghost"}, "", 10); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown project: err = %v, want ErrNotFound", err)
+	}
+}
+
+// BenchmarkRecentEntries measures RecentEntries over a whole vault of 50000
+// entries in 10 projects, which sorts every active entry by write time.
+func BenchmarkRecentEntries(b *testing.B) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(b.TempDir(), "vault.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { s.Close() })
+	sections := make([]EntrySection, 5000)
+	for i := range sections {
+		sections[i] = EntrySection{Date: "2026-01-01", Body: "## 2026-01-01\n- entry"}
+	}
+	for p := range 10 {
+		name := fmt.Sprintf("p%d", p)
+		if _, _, err := s.EnsureProject(ctx, name, ""); err != nil {
+			b.Fatal(err)
+		}
+		if err := s.ReplaceAllEntries(ctx, name, "", "progress", sections); err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	for b.Loop() {
+		if _, err := s.RecentEntries(ctx, SearchScope{}, "", 20); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

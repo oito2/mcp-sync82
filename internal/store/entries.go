@@ -632,3 +632,62 @@ func (s *Store) DeleteKind(ctx context.Context, project, subproject, kind string
 		return nil
 	})
 }
+
+// RecentEntry is an entry returned by RecentEntries, with where it belongs:
+// its top-level project, its subproject ("" for the project itself) and
+// its kind.
+type RecentEntry struct {
+	Entry
+	Project    string
+	Subproject string
+	Kind       string
+}
+
+// RecentEntries returns the non-archived entries in scope (every project
+// when scope.Project is "", otherwise the project with its subprojects, or
+// only the named subproject) newest first by the time they were written,
+// ties broken by the newest id. since, when not "", keeps the entries
+// written on that UTC date (YYYY-MM-DD) or later. At most limit entries are
+// returned; limit must be positive. It returns an error wrapping
+// ErrNotFound when the scoped project or subproject does not exist, or a
+// database error.
+func (s *Store) RecentEntries(ctx context.Context, scope SearchScope, since string, limit int) ([]RecentEntry, error) {
+	projectIDs, err := s.resolveScopeProjectIDs(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT e.id, e.entry_date, e.body, e.created_at, e.kind,
+		COALESCE(parent.name, p.name), CASE WHEN p.parent_id IS NULL THEN '' ELSE p.name END
+		FROM entries e
+		JOIN projects p ON p.id = e.project_id
+		LEFT JOIN projects parent ON parent.id = p.parent_id
+		WHERE e.archived = 0`
+	clause, args := scopeClause("e.project_id", projectIDs)
+	query += clause
+	if since != "" {
+		query += ` AND e.created_at >= ?`
+		args = append(args, since)
+	}
+	query += ` ORDER BY e.created_at DESC, e.id DESC LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read recent entries: %w", err)
+	}
+	defer rows.Close()
+	var out []RecentEntry
+	for rows.Next() {
+		var e RecentEntry
+		var date sql.NullString
+		if err := rows.Scan(&e.ID, &date, &e.Body, &e.CreatedAt, &e.Kind, &e.Project, &e.Subproject); err != nil {
+			return nil, fmt.Errorf("scan recent entry: %w", err)
+		}
+		e.EntryDate = date.String
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read recent entries: %w", err)
+	}
+	return out, nil
+}

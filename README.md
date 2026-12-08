@@ -90,6 +90,7 @@ The AI agent calls these over MCP — it never touches the database directly. Fu
 | `sync82 search <query> [--project P] [--json]` | Search the memory, like the `search_memory` tool |
 | `sync82 context <project> [subproject] [--full]` | Print a project's memory, like the `load_project_context` tool |
 | `sync82 health <project> [subproject] \| --all` | Check a project, or every project, for missing files and out-of-date memory |
+| `sync82 recent [--project P \| --all] [--json]` | List the newest entries of the current workspace's project, a project, or the whole vault |
 | `sync82 help` / `--help` / `-h` | Print the list of subcommands |
 | `sync82 version` / `--version` / `-v` | Print the installed version |
 

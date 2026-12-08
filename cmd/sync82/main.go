@@ -185,7 +185,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			return RunExport(ctx, args, deps)
 		}
 		return RunImport(ctx, args, deps)
-	case "search", "context", "health":
+	case "search", "context", "health", "recent":
 		stores := store.NewManager()
 		defer func() {
 			if err := stores.Close(); err != nil {
@@ -201,6 +201,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			return RunSearch(ctx, args, deps)
 		case "context":
 			return RunContext(ctx, args, deps)
+		case "recent":
+			return RunRecent(ctx, args, deps)
 		default:
 			return RunHealth(ctx, args, deps)
 		}
@@ -231,6 +233,7 @@ Commands:
   search        Search the memory, like the search_memory tool
   context       Print a project's memory, like the load_project_context tool
   health        Check a project, or with --all every project, for missing files
+  recent        List the newest entries of a project, or with --all of the vault
   version       Print the installed version
   help          Show this message
 
@@ -304,6 +307,14 @@ recent history by default, everything with --full.`
 
 Checks that a project, or with --all every project of the vault, has the
 six standard files, and lists warnings. Exits with 1 when one is missing.`
+	case "recent":
+		return `Usage: sync82 recent [--project <project> [--subproject <subproject>] | --all]
+                     [--since <YYYY-MM-DD>] [--limit <n>] [--json] [--path <vault>]
+
+Lists the newest active entries, by the time they were written: of the
+project named by --project, of every project with --all, or otherwise of the
+project the .sync82.json in the current directory names. --since keeps the
+entries written on that UTC date or later; --limit is 1 to 200 (default 20).`
 	case "import":
 		return `Usage: sync82 import <project> [subproject] <input-dir> [--path <vault>] [--dry-run]
 

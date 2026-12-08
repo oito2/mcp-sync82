@@ -90,6 +90,7 @@ O agente de IA chama essas tools via MCP — ele nunca toca o banco de dados dir
 | `sync82 search <consulta> [--project P] [--json]` | Busca na memória, como a tool `search_memory` |
 | `sync82 context <projeto> [subprojeto] [--full]` | Imprime a memória de um projeto, como a tool `load_project_context` |
 | `sync82 health <projeto> [subprojeto] \| --all` | Verifica um projeto, ou todo projeto, quanto a arquivos ausentes e memória desatualizada |
+| `sync82 recent [--project P \| --all] [--json]` | Lista as entradas mais novas do projeto do workspace atual, de um projeto ou do vault inteiro |
 | `sync82 help` / `--help` / `-h` | Imprime a lista de subcomandos |
 | `sync82 version` / `--version` / `-v` | Imprime a versão instalada |
 

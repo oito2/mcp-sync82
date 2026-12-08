@@ -221,7 +221,7 @@ func summaryEntry(summary string, archived store.ArchiveResult, today string) (d
 // formatArchiveDryRun returns the dry-run report of archive_memory for
 // target (label/file plus context note): the entries that would be
 // archived, at most maxDryRunEntries of them, each as its date and
-// entryPreview, then the facts all of them mention (keepTokens), which a
+// EntryPreview, then the facts all of them mention (keepTokens), which a
 // summary should keep, and, when withSummary is set, where the summary
 // would go.
 func formatArchiveDryRun(entries []store.Entry, target string, keepDays int, withSummary bool) string {
@@ -241,7 +241,7 @@ func formatArchiveDryRun(entries []store.Entry, target string, keepDays int, wit
 			fmt.Fprintf(&b, "- … and %d more; read them with read_memory\n", len(entries)-i)
 			break
 		}
-		fmt.Fprintf(&b, "- [%s] entry %d: %s\n", e.EntryDate, e.ID, entryPreview(e.Body))
+		fmt.Fprintf(&b, "- [%s] entry %d: %s\n", e.EntryDate, e.ID, EntryPreview(e.Body))
 	}
 	bodies := make([]string, len(entries))
 	for i, e := range entries {
@@ -262,10 +262,10 @@ func formatArchiveDryRun(entries []store.Entry, target string, keepDays int, wit
 	return b.String()
 }
 
-// entryPreview returns the first non-blank line of body that is not a
+// EntryPreview returns the first non-blank line of body that is not a
 // "## YYYY-MM-DD" header, trimmed and cut to maxDryRunLineRunes characters,
 // or "(empty)" when there is none.
-func entryPreview(body string) string {
+func EntryPreview(body string) string {
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || dateHeaderPattern.MatchString(line) {

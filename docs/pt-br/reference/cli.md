@@ -231,9 +231,30 @@ sync82 health --all                                     # todo projeto e subproj
 sync82 health <projeto> --json --stale-days 14 --path <vault>
 ```
 
-`search`, `context` e `health` só leem: nunca criam um vault (um caminho onde não existe nenhum é erro) e nunca registram o último projeto usado. Eles não recebem `workspace_root` e nunca usam o projeto da última sessão: nomeie o projeto. Como o servidor, eles atualizam um vault com schema mais antigo ao abri-lo, e depois disso um sync82 mais antigo não consegue mais abri-lo.
+## `recent`
 
-**Códigos de saída:** `0` em sucesso (inclusive nenhum resultado, e um projeto saudável com avisos), `1` num vault ou projeto inexistente, ou no `health` quando um projeto verificado está não-saudável (o relatório dele ainda é impresso no stdout), `2` (erro de uso) num argumento ausente ou sobrando, numa opção desconhecida, num número não inteiro ou num argumento que a tool rejeita.
+Lista as entradas ativas mais novas (`progress`, `decisions` e outros tipos append-only), pela hora em que foram gravadas — o que foi registrado ultimamente, entre arquivos e, com `--all`, entre projetos. Entradas arquivadas ficam de fora.
+
+```bash
+sync82 recent                                           # o projeto do .sync82.json da pasta atual
+sync82 recent --project <projeto> [--subproject <subprojeto>]   # um projeto com seus subprojetos, ou um subprojeto
+sync82 recent --all                                     # todo projeto do vault
+sync82 recent --since 2026-12-01 --limit 50             # gravadas nessa data UTC ou depois; de 1 a 200 entradas (padrão 20)
+sync82 recent --json --path <vault>
+```
+
+Cada entrada é uma linha, `<projeto>[/<subprojeto>]/<tipo>[<data>] #<id da entrada>  <primeira linha>` (`undated` para uma entrada sem cabeçalho de data; a primeira linha pula o cabeçalho de data e é cortada em 100 caracteres):
+
+```text
+acme/progress[2026-12-08] #412  - backup before rewriting client configs
+acme/web/decisions[2026-12-07] #409  - keep the stdio transport only
+```
+
+Com `--json`, a saída é um array de objetos `{"project", "subproject", "kind", "entry_id", "entry_date", "created_at", "first_line"}` (`subproject` e `entry_date` são `""` quando não há; `created_at` é a hora UTC da gravação). Nada encontrado imprime `No entries found.` (`[]` com `--json`). Sem `--project` nem `--all`, o projeto e o vault dele vêm do `.sync82.json` da pasta atual (pastas acima não são procuradas); sem um ali, é erro de uso. `--all` e `--project` não leem o `.sync82.json`: usam o `--path` ou o vault padrão.
+
+`search`, `context`, `health` e `recent` só leem: nunca criam um vault (um caminho onde não existe nenhum é erro) e nunca registram o último projeto usado. Eles não recebem `workspace_root` e nunca usam o projeto da última sessão: nomeie o projeto (o `recent` também lê o `.sync82.json` da pasta atual). Como o servidor, eles atualizam um vault com schema mais antigo ao abri-lo, e depois disso um sync82 mais antigo não consegue mais abri-lo.
+
+**Códigos de saída:** `0` em sucesso (inclusive nenhum resultado ou nenhuma entrada, e um projeto saudável com avisos), `1` num vault ou projeto inexistente, ou no `health` quando um projeto verificado está não-saudável (o relatório dele ainda é impresso no stdout), `2` (erro de uso) num argumento ausente ou sobrando, numa opção desconhecida, num número não inteiro ou num argumento que a tool rejeita.
 
 ---
 
