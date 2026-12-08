@@ -215,6 +215,32 @@ func TestRunExport_All_EmptyVault(t *testing.T) {
 	}
 }
 
+// TestRunExport_All_SkipsTheProfile checks that --all never exports the
+// profile: a vault holding only a profile has nothing to export.
+func TestRunExport_All_SkipsTheProfile(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "vault.db")
+	mgr := store.NewManager()
+	t.Cleanup(func() { mgr.Close() })
+	resolver := tools.NewResolver(dbPath, slog.New(slog.DiscardHandler))
+	s, err := mgr.Get(context.Background(), dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteProfile(context.Background(), "Answer in Portuguese."); err != nil {
+		t.Fatal(err)
+	}
+
+	out := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := RunExport(context.Background(), []string{"--all", out}, memoryCmdDeps{Stdout: &stdout, Stderr: &stderr, Resolver: resolver, Stores: mgr})
+	if code != 0 || !strings.Contains(stdout.String(), "Nothing to export") {
+		t.Fatalf("export --all = %d, %q, %q; want nothing to export", code, stdout.String(), stderr.String())
+	}
+	if entries, _ := os.ReadDir(out); len(entries) != 0 {
+		t.Errorf("export --all wrote %d entries, want none", len(entries))
+	}
+}
+
 // TestRunExport_All_WrongArgCount checks that --all without exactly one output
 // directory is a usage error: exit code 2 and a usage message.
 func TestRunExport_All_WrongArgCount(t *testing.T) {

@@ -500,6 +500,10 @@
         },
         "type": "array"
       },
+      "include_profile": {
+        "description": "Add the user's profile (defaults across projects, see update_profile) as the last section. Default true.",
+        "type": "boolean"
+      },
       "max_bytes": {
         "description": "Cut the response at this many bytes (default 40960, i.e. 40 KB, in summary mode; 204800, i.e. 200 KB, in full mode), with a note when it is cut.",
         "maximum": 52428800,
@@ -697,6 +701,23 @@
     "required": [
       "query"
     ],
+    "type": "object"
+  },
+  "update_profile": {
+    "properties": {
+      "clear": {
+        "description": "Delete the profile instead. Not with content.",
+        "type": "boolean"
+      },
+      "content": {
+        "description": "The whole new profile, in Markdown, at most 8 KB. Replaces the current one.",
+        "type": "string"
+      },
+      "path": {
+        "description": "Base path where the memory is stored. If left blank, uses the default vault path. A leading \"~\", \"HOME\" or \"$HOME\" (e.g. \"~/vaults/work.db\", \"HOME/custom-vault\") is expanded to the user's home directory.",
+        "type": "string"
+      }
+    },
     "type": "object"
   },
   "update_project_memory": {

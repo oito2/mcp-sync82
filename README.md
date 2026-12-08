@@ -34,7 +34,8 @@ Memory is stored in an embedded SQLite database and ships as a single self-conta
 
 - **Six standard memory files per project**, plus any custom file, for projects and their subprojects (monorepos, plugin ecosystems).
 - **Automatic project discovery** — a `.sync82.json` in the workspace means the agent never has to name the project again.
-- **19 MCP tools** — load a whole project's context in one call, save a session in one call, search the whole vault, archive old history, export/import plain Markdown — plus read-only MCP resources with each project's memory and `start_session`/`end_session` prompts.
+- **A profile across projects** — your general preferences (language, tone, tools) saved once and loaded with every project; see [The profile](docs/en/concepts/profile.md).
+- **20 MCP tools** — load a whole project's context in one call, save a session in one call, search the whole vault, archive old history, export/import plain Markdown — plus read-only MCP resources with each project's memory and `start_session`/`end_session` prompts.
 - **One-step client setup** — `sync82 install` registers sync82 in Claude Code, Claude Desktop, Antigravity, Codex, OpenCode, Cursor, Zed and Cline; `sync82 uninstall` removes it.
 - **Local and private** — stdio transport only, no network service, one SQLite file per vault.
 - **Verifiable releases** — SHA-256 checksums, a Sigstore signature and GitHub build provenance attestations; a Claude Desktop extension (`sync82.mcpb`) and an [MCP Registry](https://registry.modelcontextprotocol.io/) entry.
@@ -48,7 +49,7 @@ Memory is stored in an embedded SQLite database and ships as a single self-conta
 | `progress` | append-only, dated | Work completed, session by session |
 | `next_steps` | overwrite | What to do next |
 
-### Tools (19)
+### Tools (20)
 
 The AI agent calls these over MCP — it never touches the database directly. Full parameter reference in [Tools Reference](docs/en/reference/tools.md).
 
@@ -73,6 +74,7 @@ The AI agent calls these over MCP — it never touches the database directly. Fu
 | `update_project_memory` | Save a session's work (progress, decisions, next steps, etc.) in one call |
 | `export_memory` | Export a project's memory to plain `.md` files on disk |
 | `import_memory` | Import a project's memory from plain `.md` files — the inverse of `export_memory` |
+| `update_profile` | Replace or clear your profile: defaults across every project, loaded with each one |
 
 `list_projects`, `list_files`, `check_project_health` and `search_memory` also return JSON (`format: "json"`). Besides tools, sync82 serves each project's memory as [MCP resources](docs/en/reference/resources.md) (`sync82://projects/<project>/context`) and two [MCP prompts](docs/en/reference/mcp-prompts.md), `start_session` and `end_session`. Not sure what to type to your agent? See [Example Prompts](docs/en/prompts.md).
 

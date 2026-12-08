@@ -17,7 +17,7 @@ sync82
 sync82 serve   # the same, spelled out
 ```
 
-- Registers all [19 tools](./tools.md), the [resources](./resources.md) and the [MCP prompts](./mcp-prompts.md).
+- Registers all [20 tools](./tools.md), the [resources](./resources.md) and the [MCP prompts](./mcp-prompts.md).
 - Resolves the default vault path from the `SYNC82_DB_PATH` environment variable, or `~/.sync82/knowledge.db` if unset.
 - Logs to stderr only — stdout is reserved for the JSON-RPC protocol.
 - Stops cleanly on `SIGINT`/`SIGTERM` (as do the other subcommands): the server closes its open vaults, logs the shutdown at `INFO` and exits with code `0`. A second `SIGINT` (Ctrl-C) ends the process at once, for a shutdown that hangs.

@@ -14,7 +14,7 @@ Resources always read the **default vault** — the one a tool call uses when it
 
 | URI template | Content |
 |---|---|
-| `sync82://projects/{project}/context` | The project's memory in one block, exactly what [`load_project_context`](./tools.md#load_project_context) returns with no arguments: current-state files in full, the 10 most recent entries of each log, a one-line digest of older entries, cut at 40 KB, with the history footer. |
+| `sync82://projects/{project}/context` | The project's memory in one block, exactly what [`load_project_context`](./tools.md#load_project_context) returns with no arguments: current-state files in full, the 10 most recent entries of each log, a one-line digest of older entries and the [profile](../concepts/profile.md), cut at 40 KB, with the history footer. |
 | `sync82://projects/{project}/files/{file}` | One memory file (`memory`, `architecture`, `stack`, `decisions`, `progress`, `next_steps` or a custom one), exactly what [`read_memory`](./tools.md#read_memory) returns. |
 | `sync82://projects/{project}/subprojects/{subproject}/context` | The same as the project context, for a subproject. |
 | `sync82://projects/{project}/subprojects/{subproject}/files/{file}` | The same as a project file, for a subproject. |

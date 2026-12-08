@@ -418,7 +418,7 @@ func refuseRememberedTarget(rctx ResolvedContext, action string) *ToolResult {
 // dbPath, holds no vault.
 func vaultMissingResult(dbPath string) ToolResult {
 	return ToolResult{IsError: true, Text: fmt.Sprintf(
-		"No vault exists at %s. Check the \"path\" argument, the workspace's .sync82.json or \"sync82 config set-vault\"; a vault is created by create_project, init_project_memory or import_memory.",
+		"No vault exists at %s. Check the \"path\" argument, the workspace's .sync82.json or \"sync82 config set-vault\"; a vault is created by create_project, init_project_memory, import_memory or update_profile.",
 		dbPath)}
 }
 

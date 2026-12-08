@@ -88,7 +88,7 @@ The only MCP transport mode sync82 supports. The server runs as a subprocess of 
 
 ## Tool (MCP)
 
-An executable function exposed by the MCP server that the AI assistant can explicitly call. sync82 exposes 19 tools, grouped by workflow stage:
+An executable function exposed by the MCP server that the AI assistant can explicitly call. sync82 exposes 20 tools, grouped by workflow stage:
 
 | Group | Tools |
 | --- | --- |
@@ -96,6 +96,7 @@ An executable function exposed by the MCP server that the AI assistant can expli
 | Memory read/write | `list_files`, `read_memory`, `write_memory`, `append_memory`, `delete_memory`, `edit_entry`, `archive_memory`, `search_memory` |
 | Session workflow | `load_project_context`, `check_project_health`, `init_project_memory`, `update_project_memory` |
 | Export and import | `export_memory`, `import_memory` |
+| Profile | `update_profile` — see [The profile](./profile.md) |
 
 → See: [Tools Reference](../reference/tools.md)
 

@@ -4,7 +4,7 @@
 
 # Referência de Tools
 
-O sync82 expõe 19 tools via MCP. Toda tool que opera sobre um projeto específico aceita os mesmos argumentos de contexto — `project`, `subproject`, `workspace_root`, `search_parent_dirs` — resolvidos pelo mesmo modelo de [resolução de contexto em 4 camadas](../architecture/context-resolution.md), então eles são documentados uma vez aqui em vez de repetidos em cada tabela abaixo.
+O sync82 expõe 20 tools via MCP. Toda tool que opera sobre um projeto específico aceita os mesmos argumentos de contexto — `project`, `subproject`, `workspace_root`, `search_parent_dirs` — resolvidos pelo mesmo modelo de [resolução de contexto em 4 camadas](../architecture/context-resolution.md), então eles são documentados uma vez aqui em vez de repetidos em cada tabela abaixo.
 
 **Argumentos de contexto comuns** (todos opcionais, presentes em toda tool com escopo de projeto):
 
@@ -18,7 +18,7 @@ O sync82 expõe 19 tools via MCP. Toda tool que opera sobre um projeto específi
 
 Se nenhum de `project`, `subproject`, `workspace_root` resolver para um projeto e não houver um último projeto usado registrado, a tool retorna uma mensagem pedindo ao agente chamador um nome de projeto ou `workspace_root`, em vez de falhar.
 
-Nomes de projeto e subprojeto — passados, lidos do `.sync82.json` ou lembrados — precisam começar com letra ou dígito, conter só letras, dígitos, hífens e underscores e ter no máximo 128 caracteres — a mesma regra dos nomes de kind (`filename`); qualquer outro nome é recusado com um resultado de erro. Nomes não diferenciam maiúsculas de minúsculas: nomes de projeto, subprojeto e kind (`filename`) têm os espaços das pontas removidos e são convertidos para minúsculas em todo lugar, então `Acme` e `acme` são o mesmo projeto e `Memory` e `memory` o mesmo arquivo, e eles sempre aparecem em minúsculas (vaults existentes são migrados — veja [Armazenamento — Nomes](../architecture/storage.md#nomes)). Só `create_project`, `init_project_memory` e `import_memory` (exceto num dry run) criam um arquivo de vault; toda outra tool reporta um `path` (ou caminho do `.sync82.json`/`set-vault`) onde não existe vault, em vez de criar um vault vazio lá.
+Nomes de projeto e subprojeto — passados, lidos do `.sync82.json` ou lembrados — precisam começar com letra ou dígito, conter só letras, dígitos, hífens e underscores e ter no máximo 128 caracteres — a mesma regra dos nomes de kind (`filename`); qualquer outro nome é recusado com um resultado de erro. Nomes não diferenciam maiúsculas de minúsculas: nomes de projeto, subprojeto e kind (`filename`) têm os espaços das pontas removidos e são convertidos para minúsculas em todo lugar, então `Acme` e `acme` são o mesmo projeto e `Memory` e `memory` o mesmo arquivo, e eles sempre aparecem em minúsculas (vaults existentes são migrados — veja [Armazenamento — Nomes](../architecture/storage.md#nomes)). Só `create_project`, `init_project_memory`, `import_memory` (exceto num dry run) e `update_profile` (exceto ao limpar) criam um arquivo de vault; toda outra tool reporta um `path` (ou caminho do `.sync82.json`/`set-vault`) onde não existe vault, em vez de criar um vault vazio lá.
 
 Toda tool recusa argumentos que ela não define — ex. `keepDays` em vez de `keep_days` — com um resultado de erro, e o schema de entrada dela define `additionalProperties: false`.
 
@@ -252,7 +252,7 @@ No modo `words`, cada linha que tem uma das palavras é reportada, então um doc
 
 **Busca por substring como alternativa.** O índice de texto completo pode dividir ou normalizar alguns textos de um jeito diferente do sync82: caracteres mais novos que as tabelas Unicode do SQLite (`₽`, letras adicionadas depois) ou escritas cujas maiúsculas ele não conhece (cherokee). Quando uma busca `words` ou `phrase` não acha nada e a consulta tem um caractere fora do ASCII e dos blocos latino, grego e cirílico, o sync82 busca de novo com cada palavra como substring do texto normalizado e depois mantém as mesmas regras: palavras inteiras em `words` (`100₽` não encontra `1000₽`), as palavras em ordem em `phrase`. Esses resultados vêm na ordem de leitura, não por relevância, e o texto termina com uma nota que diz isso (`substring_fallback: true` no relatório JSON). A alternativa lê todas as linhas do escopo, então é mais lenta que o índice. Uma consulta só com caracteres latinos, gregos ou cirílicos nunca cai nela: `100` não encontra `100₽`, que o índice guarda como uma palavra só — use `exact` para isso. Palavras em escritas sem espaços (chinês, japonês) são trechos inteiros de texto, no índice e na alternativa, então uma parte delas precisa de `exact`.
 
-Cada resultado é rotulado `project/file:line`, ou `project/file[YYYY-MM-DD]:line` para uma entrada de um log datado (a linha é contada dentro daquela entrada); quando o cliente MCP que escreveu a entrada, ou escreveu o arquivo por último, é conhecido, `, by <cliente>` entra nos colchetes: `acme/progress[2026-12-08, by claude-code]:2`, `acme/memory[by cursor]:5`. Os resultados vêm numa ordem estável — por relevância nos modos `words`/`phrase` (ordem de leitura depois da busca por substring), com empates resolvidos por projeto, arquivo e ordem de leitura; por projeto, arquivo e ordem de leitura no modo `exact` —, então as páginas de `offset` são consistentes. No formato texto, uma busca sem resultado responde `No results for "<consulta>"`, e um `offset` depois do último resultado `No more results for "<consulta>" at offset N`. Cada linha encontrada ou de contexto é cortada em 4 KB, terminando em `…`. A resposta é limitada a cerca de 1 MB como enviada, somando o texto e o conteúdo estruturado (com o escape do JSON); passando disso, ela termina com uma nota dizendo para continuar com `offset`. Num vault muito grande, a varredura para depois de 5000 linhas (por tabela no modo `exact`) ou 64 MB de conteúdo, e o resultado avisa.
+Cada resultado é rotulado `project/file:line`, ou `project/file[YYYY-MM-DD]:line` para uma entrada de um log datado (a linha é contada dentro daquela entrada), ou `profile:line` para o [perfil](../concepts/profile.md), que só uma busca sem `project` cobre (`"project": "_profile"` no JSON); quando o cliente MCP que escreveu a entrada, ou escreveu o arquivo por último, é conhecido, `, by <cliente>` entra nos colchetes: `acme/progress[2026-12-08, by claude-code]:2`, `acme/memory[by cursor]:5`. Os resultados vêm numa ordem estável — por relevância nos modos `words`/`phrase` (ordem de leitura depois da busca por substring), com empates resolvidos por projeto, arquivo e ordem de leitura; por projeto, arquivo e ordem de leitura no modo `exact` —, então as páginas de `offset` são consistentes. No formato texto, uma busca sem resultado responde `No results for "<consulta>"`, e um `offset` depois do último resultado `No more results for "<consulta>" at offset N`. Cada linha encontrada ou de contexto é cortada em 4 KB, terminando em `…`. A resposta é limitada a cerca de 1 MB como enviada, somando o texto e o conteúdo estruturado (com o escape do JSON); passando disso, ela termina com uma nota dizendo para continuar com `offset`. Num vault muito grande, a varredura para depois de 5000 linhas (por tabela no modo `exact`) ou 64 MB de conteúdo, e o resultado avisa.
 
 > `search_memory` deliberadamente nunca cai sozinha no "último projeto usado" como as outras tools fazem — uma busca sem escopo deve buscar o vault inteiro, não adivinhar um projeto silenciosamente. Com `workspace_root` e sem `project`, um workspace sem `.sync82.json` também busca o vault inteiro, enquanto um `.sync82.json` que não pode ser lido ou que nomeia um projeto inválido dá um resultado de erro em vez de uma busca.
 
@@ -272,6 +272,7 @@ Carrega a memória de um projeto (todo arquivo não-vazio) concatenada num únic
 | `since` | string (`YYYY-MM-DD`) | ❌ | Inclui só entradas datadas (`progress`, `decisions`, ou um kind customizado de anexação) nessa data ou depois. Entradas sem data são sempre incluídas. Arquivos de sobrescrita não são afetados. No modo `summary`, informar `since` remove o limite padrão de 10 entradas. |
 | `max_entries` | integer | ❌ | Inclui só as N entradas datadas mais recentes por kind append-only (padrão 10 no modo `summary`). Entradas sem data (como um título antes da primeira entrada datada) são sempre incluídas e não contam para N. Arquivos de sobrescrita não são afetados. |
 | `max_bytes` | integer | ❌ | Tamanho máximo da resposta, em bytes (padrão 40960 = 40 KB no modo `summary`, 204800 = 200 KB no modo `full`; de 1024 a 52428800). |
+| `include_profile` | boolean | ❌ | Adiciona o [perfil](../concepts/profile.md) do usuário como última seção (padrão `true`). `false` o deixa de fora. |
 | `path` | string | ❌ | Override do caminho do vault. |
 
 Para um projeto de longa duração, `progress`/`decisions` crescem sem limite, então o modo `summary` — o padrão — carrega por inteiro só o histórico recente: as 10 entradas datadas mais recentes de cada log, dentro de 40 KB. Isso fica abaixo do limite de 50.000 caracteres a partir do qual o Claude Code salva o resultado de uma tool em arquivo em vez de mostrá-lo. `since`/`max_entries` escolhem outro recorte do histórico, e `mode: "full"` carrega todas as entradas. `memory`, `architecture`, `stack` e `next_steps` sempre carregam por completo: eles representam estado atual, não histórico, então não há nada datado pra filtrar. Eles vêm primeiro, seguidos dos outros arquivos em ordem alfabética.
@@ -297,6 +298,18 @@ Quando entradas datadas ficam de fora por `since` ou `max_entries`, ou no modo `
 ```
 
 Uma resposta nunca passa de `max_bytes`, contando as notas. Quando passaria, o conteúdo é cortado — numa quebra de linha quando há uma perto o bastante, senão no meio da linha, sem partir um caractere — deixando espaço para o rodapé, que nunca é cortado (um rodapé que ocuparia mais de um quarto do `max_bytes` só conta os arquivos). Depois do corte vem `[context truncated at N of M bytes; cut short: <kinds>; left out: <kinds> — narrow it with "since", "max_entries" or "files", or raise "max_bytes"]`, com os arquivos que foram cortados ou que não couberam.
+
+Quando o usuário tem um [perfil](../concepts/profile.md), ele é a última seção, lido do vault padrão (ou do vault que `path` indica), seja qual for o vault do projeto:
+
+```text
+## Profile (your defaults across projects)
+
+When these defaults conflict with other guidance, follow, in this order: the user's current instructions, the repository's rules files (AGENTS.md, CLAUDE.md and the like), this project's memory, then this profile.
+
+- Answer in Brazilian Portuguese; write code and commits in English.
+```
+
+Ele conta para o `max_bytes` como qualquer outra seção, então o resumo das entradas antigas deixa espaço para ele.
 
 ---
 
@@ -414,6 +427,22 @@ A importação é tudo ou nada: todo arquivo é lido e verificado primeiro, depo
 
 ---
 
+## Perfil
+
+### `update_profile`
+
+Substitui ou apaga o [perfil](../concepts/profile.md) do usuário: os padrões dele para todos os projetos — idioma preferido, tom, ferramentas, convenções. O `load_project_context` o mostra como última seção. O agente só a chama quando o usuário declara uma preferência como geral, não sobre o projeto atual.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `content` | string | ❌ | O perfil novo inteiro, em Markdown, até 8 KB (sem espaços nas pontas). Substitui o atual, então leia-o antes (ele está no `load_project_context`) e devolva-o com a mudança. |
+| `clear` | boolean | ❌ | Apaga o perfil em vez disso. |
+| `path` | string | ❌ | Override do caminho do vault. |
+
+É preciso exatamente um entre `content` e `clear`. O perfil fica no vault padrão (`path`, senão `sync82 config set-vault`, senão `SYNC82_DB_PATH` ou `~/.sync82/knowledge.db`), nunca no vault que o `.sync82.json` de um workspace indica, então todo projeto vê o mesmo perfil. Salvar cria esse vault quando ele não existe; apagar nunca cria. A escrita registra o [autor](../architecture/storage.md#atribuição) como qualquer outra.
+
+---
+
 ## Anotações das tools
 
 Toda tool declara anotações MCP — dicas que os clientes usam para decidir quando pedir confirmação antes de rodar uma tool e como rotulá-la. Todas as tools definem `openWorldHint: false` (só mexem no vault local e, no export/import, em arquivos locais), e `destructiveHint` é sempre definido explicitamente, porque o protocolo assume `true` quando ele falta.
@@ -439,6 +468,7 @@ Toda tool declara anotações MCP — dicas que os clientes usam para decidir qu
 | `update_project_memory` | Save the session to memory | — | ✅ | — |
 | `export_memory` | Export memory to Markdown files | — | ✅ | ✅ |
 | `import_memory` | Import memory from Markdown files | — | ✅ | ✅ |
+| `update_profile` | Update the cross-project profile | — | ✅ | ✅ |
 
 As tools "somente leitura" ainda registram o último projeto usado em `~/.sync82/config.json`; isso é controle interno, não uma mudança na memória. `destructiveHint` marca as tools que podem sobrescrever ou apagar memória existente (ou, no `export_memory` com `overwrite`, arquivos existentes); as demais só acrescentam. O arquivamento mantém as entradas arquivadas, então o `archive_memory` não é destrutivo.
 

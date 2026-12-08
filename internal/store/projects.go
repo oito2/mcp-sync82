@@ -175,11 +175,11 @@ func (s *Store) createOrRecoverExisting(ctx context.Context, name string, parent
 	return existing, false, nil
 }
 
-// ListTopLevelProjects returns every project with no parent, sorted by name.
-// It returns a database error on failure.
+// ListTopLevelProjects returns every project with no parent, sorted by name,
+// except ProfileProject. It returns a database error on failure.
 func (s *Store) ListTopLevelProjects(ctx context.Context) ([]Project, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, parent_id, created_at FROM projects WHERE parent_id IS NULL ORDER BY name`)
+		`SELECT id, name, parent_id, created_at FROM projects WHERE parent_id IS NULL AND name <> ? ORDER BY name`, ProfileProject)
 	if err != nil {
 		return nil, fmt.Errorf("list top-level projects: %w", err)
 	}
@@ -195,14 +195,14 @@ type ProjectNode struct {
 }
 
 // ProjectTree returns every top-level project with its subprojects, both
-// in name order, read in one query. Subprojects is empty, not nil, for a
+// in name order, read in one query, except ProfileProject. Subprojects is empty, not nil, for a
 // project without any. It returns a database error on failure.
 func (s *Store) ProjectTree(ctx context.Context) ([]ProjectNode, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT p.name, c.name FROM projects p
 		LEFT JOIN projects c ON c.parent_id = p.id
-		WHERE p.parent_id IS NULL
-		ORDER BY p.name, c.name`)
+		WHERE p.parent_id IS NULL AND p.name <> ?
+		ORDER BY p.name, c.name`, ProfileProject)
 	if err != nil {
 		return nil, fmt.Errorf("list project tree: %w", err)
 	}

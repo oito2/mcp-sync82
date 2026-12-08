@@ -44,7 +44,7 @@ Inside a Claude Code session, run:
 /mcp
 ```
 
-You will see `sync82` listed as connected with all 19 tools available. If the server does not appear, see [Troubleshooting](#troubleshooting) below.
+You will see `sync82` listed as connected with all 20 tools available. If the server does not appear, see [Troubleshooting](#troubleshooting) below.
 
 ### 3. Initialize your first project
 

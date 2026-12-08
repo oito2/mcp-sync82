@@ -4,7 +4,7 @@
 
 # Tools Reference
 
-sync82 exposes 19 tools over MCP. Every tool that operates on a specific project accepts the same context arguments — `project`, `subproject`, `workspace_root`, `search_parent_dirs` — resolved through the same [4-tier context resolution](../architecture/context-resolution.md) model, so they're documented once here instead of repeated in every table below.
+sync82 exposes 20 tools over MCP. Every tool that operates on a specific project accepts the same context arguments — `project`, `subproject`, `workspace_root`, `search_parent_dirs` — resolved through the same [4-tier context resolution](../architecture/context-resolution.md) model, so they're documented once here instead of repeated in every table below.
 
 **Common context arguments** (all optional, present on every project-scoped tool):
 
@@ -18,7 +18,7 @@ sync82 exposes 19 tools over MCP. Every tool that operates on a specific project
 
 If none of `project`, `subproject`, `workspace_root` resolve to a project and no last-used project is on record, the tool returns a message asking the calling agent for a project name or `workspace_root` instead of failing.
 
-Project and subproject names — whether passed, read from `.sync82.json` or remembered — must start with a letter or digit, contain only letters, digits, hyphens and underscores, and be at most 128 characters long — the same rule as kind (`filename`) names; any other name is refused with an error result. Names are case-insensitive: project, subproject and kind (`filename`) names are trimmed and lower-cased everywhere, so `Acme` and `acme` are the same project and `Memory` and `memory` the same file, and they are always shown lower-cased (existing vaults are migrated — see [Storage — Names](../architecture/storage.md#names)). Only `create_project`, `init_project_memory` and `import_memory` (except on a dry run) create a vault file; every other tool reports a `path` (or `.sync82.json`/`set-vault` path) where no vault exists instead of creating an empty one there.
+Project and subproject names — whether passed, read from `.sync82.json` or remembered — must start with a letter or digit, contain only letters, digits, hyphens and underscores, and be at most 128 characters long — the same rule as kind (`filename`) names; any other name is refused with an error result. Names are case-insensitive: project, subproject and kind (`filename`) names are trimmed and lower-cased everywhere, so `Acme` and `acme` are the same project and `Memory` and `memory` the same file, and they are always shown lower-cased (existing vaults are migrated — see [Storage — Names](../architecture/storage.md#names)). Only `create_project`, `init_project_memory`, `import_memory` (except on a dry run) and `update_profile` (except when clearing) create a vault file; every other tool reports a `path` (or `.sync82.json`/`set-vault` path) where no vault exists instead of creating an empty one there.
 
 Every tool rejects arguments it doesn't define — e.g. `keepDays` instead of `keep_days` — with an error result, and its input schema sets `additionalProperties: false`.
 
@@ -252,7 +252,7 @@ In `words` mode, each line holding one of the words is reported, so a document w
 
 **Substring fallback.** The full-text index can split or fold some text differently from sync82: characters newer than the SQLite build's Unicode tables (`₽`, letters added since), or scripts whose case it doesn't know (Cherokee). When a `words` or `phrase` search finds nothing and the query holds a character outside ASCII and the Latin, Greek and Cyrillic blocks, sync82 searches again with each word as a substring of the folded text, then keeps the same rules: whole words for `words` (`100₽` doesn't find `1000₽`), the words in order for `phrase`. These results come in reading order, not by relevance, and the text ends with a note saying so (`substring_fallback: true` in the JSON report). The fallback reads every row in scope, so it is slower than the index. A query of only Latin, Greek or Cyrillic characters never falls back: `100` doesn't find `100₽`, which the index holds as one word — use `exact` for it. Words in scripts written without spaces (Chinese, Japanese) are whole runs of text, in the index and in the fallback alike, so a part of one needs `exact`.
 
-Each match is labeled `project/file:line`, or `project/file[YYYY-MM-DD]:line` for an entry of a dated log (the line is counted within that entry); when the MCP client that wrote the entry, or last wrote the file, is known, `, by <client>` is added inside the brackets: `acme/progress[2026-12-08, by claude-code]:2`, `acme/memory[by cursor]:5`. Results come in a stable order — by relevance in `words`/`phrase` mode (reading order after the substring fallback), ties broken by project, file and reading order; by project, file and reading order in `exact` mode — so `offset` pages are consistent. In text format, a search with no match answers `No results for "<query>"`, and an `offset` past the last result `No more results for "<query>" at offset N`. Each matching or context line is cut at 4 KB, ending in `…`. The response is capped at about 1 MB as sent, its text and its structured content together (JSON escaping included); past that it ends with a note telling you to continue with `offset`. On a very large vault the scan stops after 5000 rows (per table in `exact` mode) or 64 MB of content, and the result says so.
+Each match is labeled `project/file:line`, or `project/file[YYYY-MM-DD]:line` for an entry of a dated log (the line is counted within that entry), or `profile:line` for the [profile](../concepts/profile.md), which only a search without `project` covers (`"project": "_profile"` in JSON); when the MCP client that wrote the entry, or last wrote the file, is known, `, by <client>` is added inside the brackets: `acme/progress[2026-12-08, by claude-code]:2`, `acme/memory[by cursor]:5`. Results come in a stable order — by relevance in `words`/`phrase` mode (reading order after the substring fallback), ties broken by project, file and reading order; by project, file and reading order in `exact` mode — so `offset` pages are consistent. In text format, a search with no match answers `No results for "<query>"`, and an `offset` past the last result `No more results for "<query>" at offset N`. Each matching or context line is cut at 4 KB, ending in `…`. The response is capped at about 1 MB as sent, its text and its structured content together (JSON escaping included); past that it ends with a note telling you to continue with `offset`. On a very large vault the scan stops after 5000 rows (per table in `exact` mode) or 64 MB of content, and the result says so.
 
 > `search_memory` deliberately never falls back to "the last used project" on its own the way other tools do — an unscoped search should search the whole vault, not silently guess a project. With `workspace_root` and no `project`, a workspace without `.sync82.json` also searches the whole vault, while a `.sync82.json` that can't be read or names an invalid project gives an error result instead of a search.
 
@@ -272,6 +272,7 @@ Load a project's memory (every non-blank file) concatenated into one context blo
 | `since` | string (`YYYY-MM-DD`) | ❌ | Only include dated entries (`progress`, `decisions`, or a custom append kind) on or after this date. Undated entries are always included. Overwrite-style files are unaffected. In `summary` mode, giving `since` lifts the default 10-entry limit. |
 | `max_entries` | integer | ❌ | Only include the most recent N dated entries per append-only kind (default 10 in `summary` mode). Undated entries (such as a title before the first dated entry) are always included and don't count toward N. Overwrite-style files are unaffected. |
 | `max_bytes` | integer | ❌ | Maximum size of the response, in bytes (default 40960 = 40 KB in `summary` mode, 204800 = 200 KB in `full` mode; from 1024 to 52428800). |
+| `include_profile` | boolean | ❌ | Add the user's [profile](../concepts/profile.md) as the last section (default `true`). `false` leaves it out. |
 | `path` | string | ❌ | Vault path override. |
 
 For a long-running project, `progress`/`decisions` grow without bound, so `summary` mode — the default — loads only recent history in full: the 10 most recent dated entries of each log, within 40 KB. That stays under the 50,000-character threshold above which Claude Code saves a tool result to a file instead of showing it. `since`/`max_entries` choose a different slice of history, and `mode: "full"` loads every entry. `memory`, `architecture`, `stack`, and `next_steps` always load in full: they represent current state, not history, so there's nothing dated to filter. They come first, followed by the other files in alphabetical order.
@@ -297,6 +298,18 @@ When dated entries are left out by `since` or `max_entries`, or in `full` mode b
 ```
 
 A response never exceeds `max_bytes`, notes included. When it would, the content is cut — at a line break when one is close enough, otherwise mid-line on a character boundary — leaving room for the footer, which is never cut (a footer that would take more than a quarter of `max_bytes` only counts the files). The cut is followed by `[context truncated at N of M bytes; cut short: <kinds>; left out: <kinds> — narrow it with "since", "max_entries" or "files", or raise "max_bytes"]`, naming the files that were cut short or didn't fit at all.
+
+When the user has a [profile](../concepts/profile.md), it is the last section, read from the default vault (or the vault `path` names) whatever vault the project lives in:
+
+```text
+## Profile (your defaults across projects)
+
+When these defaults conflict with other guidance, follow, in this order: the user's current instructions, the repository's rules files (AGENTS.md, CLAUDE.md and the like), this project's memory, then this profile.
+
+- Answer in Brazilian Portuguese; write code and commits in English.
+```
+
+It counts toward `max_bytes` like any other section, so the digest of older entries leaves room for it.
 
 ---
 
@@ -414,6 +427,22 @@ The import is all or nothing: every file is read and checked first, then everyth
 
 ---
 
+## Profile
+
+### `update_profile`
+
+Replace or clear the user's [profile](../concepts/profile.md): their defaults across every project — preferred language, tone, tools, conventions. `load_project_context` shows it as its last section. The agent calls it only when the user states a preference as general, not about the current project.
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `content` | string | ❌ | The whole new profile, in Markdown, at most 8 KB (trimmed). Replaces the current one, so read it first (it is in `load_project_context`) and pass it back with the change. |
+| `clear` | boolean | ❌ | Delete the profile instead. |
+| `path` | string | ❌ | Vault path override. |
+
+Exactly one of `content` and `clear` is required. The profile lives in the default vault (`path`, else `sync82 config set-vault`, else `SYNC82_DB_PATH` or `~/.sync82/knowledge.db`), never in the vault a workspace's `.sync82.json` names, so every project sees the same profile. Saving creates that vault when it doesn't exist; clearing never does. The write records its [author](../architecture/storage.md#attribution) like any other.
+
+---
+
 ## Tool annotations
 
 Every tool declares MCP annotations — hints clients use to decide when to ask before running a tool and how to label it. All tools set `openWorldHint: false` (they only touch the local vault and, for export/import, local files), and `destructiveHint` is always set explicitly, since the protocol assumes `true` when it is missing.
@@ -439,6 +468,7 @@ Every tool declares MCP annotations — hints clients use to decide when to ask 
 | `update_project_memory` | Save the session to memory | — | ✅ | — |
 | `export_memory` | Export memory to Markdown files | — | ✅ | ✅ |
 | `import_memory` | Import memory from Markdown files | — | ✅ | ✅ |
+| `update_profile` | Update the cross-project profile | — | ✅ | ✅ |
 
 "Read-only" tools still record the last used project in `~/.sync82/config.json`; that is bookkeeping, not a change to memory. `destructiveHint` marks tools that can overwrite or delete existing memory (or, for `export_memory` with `overwrite`, existing files); the others only add to it. Archiving keeps the archived entries, so `archive_memory` is not destructive.
 

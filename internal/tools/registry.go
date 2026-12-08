@@ -41,5 +41,6 @@ func Registered(resolver *Resolver, stores *store.Manager) []Tool {
 		&ArchiveMemoryTool{Resolver: resolver, Stores: stores},
 		&ExportMemoryTool{Resolver: resolver, Stores: stores},
 		&ImportMemoryTool{Resolver: resolver, Stores: stores},
+		&UpdateProfileTool{Resolver: resolver, Stores: stores},
 	}
 }

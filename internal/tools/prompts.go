@@ -96,6 +96,7 @@ func renderStartSession(args map[string]string) (string, error) {
 		fmt.Sprintf("Load the project memory from sync82 by calling load_project_context with %s.", target),
 		"Then give me a short summary: what the project is, where it stands now, the most recent decisions and progress, and the next steps.",
 		"If the response says older history was condensed or omitted, don't load it unless I ask for it.",
+		"Follow the profile section, if there is one, as my defaults across projects, below my instructions, the repository's rules and the project's memory.",
 	}, "\n"), nil
 }
 

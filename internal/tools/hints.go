@@ -55,6 +55,7 @@ var toolHints = map[string]ToolHints{
 	"update_project_memory": {Title: "Save the session to memory", Destructive: true},
 	"export_memory":         {Title: "Export memory to Markdown files", Destructive: true, Idempotent: true},
 	"import_memory":         {Title: "Import memory from Markdown files", Destructive: true, Idempotent: true, ChangesProjects: true},
+	"update_profile":        {Title: "Update the cross-project profile", Destructive: true, Idempotent: true},
 }
 
 // HintsFor returns the ToolHints of the tool called name, and whether it

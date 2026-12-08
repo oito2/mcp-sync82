@@ -10,7 +10,7 @@
 
 ## The pipeline
 
-The flow has three stages: **Context resolution** figures out which project (and which vault) a tool call refers to, the **Store** reads/writes SQLite, and the **MCP Server** exposes it all to the AI client as 19 tools over stdio.
+The flow has three stages: **Context resolution** figures out which project (and which vault) a tool call refers to, the **Store** reads/writes SQLite, and the **MCP Server** exposes it all to the AI client as 20 tools over stdio.
 
 ```
 AI client calls a tool (e.g. update_project_memory)

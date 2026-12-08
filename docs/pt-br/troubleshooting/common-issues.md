@@ -14,7 +14,7 @@ Antes de investigar qualquer problema específico, faça este passo primeiro —
 
 **Verifique se o servidor está conectado:**
 
-No chat do seu cliente de IA, rode o comando de status MCP dele (ex. `/mcp` no Claude Code). Se `sync82` aparecer conectado com 19 tools, o servidor está funcionando — o problema está na resolução de vault/projeto, não na conexão.
+No chat do seu cliente de IA, rode o comando de status MCP dele (ex. `/mcp` no Claude Code). Se `sync82` aparecer conectado com 20 tools, o servidor está funcionando — o problema está na resolução de vault/projeto, não na conexão.
 
 Se ele não aparecer, o problema está na configuração do servidor — veja [Erros de Conexão e PATH](#-erros-de-conexão-e-path) abaixo.
 
@@ -222,7 +222,7 @@ Mostre a configuração atual do vault para este workspace.
 
 ### "No vault exists at …"
 
-**Sintoma:** uma chamada de tool responde `No vault exists at <caminho>. Check the "path" argument, the workspace's .sync82.json or "sync82 config set-vault"; a vault is created by create_project, init_project_memory or import_memory.`
+**Sintoma:** uma chamada de tool responde `No vault exists at <caminho>. Check the "path" argument, the workspace's .sync82.json or "sync82 config set-vault"; a vault is created by create_project, init_project_memory, import_memory or update_profile.`
 
 **Causa:** o arquivo de vault a que a chamada chegou não existe. Tools de leitura nunca criam um vault, então um erro de digitação no `path`, um `.sync82.json` ou um `sync82 config set-vault` apontando para um lugar novo, ou uma instalação nova, terminam aqui.
 

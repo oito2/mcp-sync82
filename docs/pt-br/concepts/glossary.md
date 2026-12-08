@@ -88,7 +88,7 @@ O único modo de transporte MCP que o sync82 suporta. O servidor roda como um su
 
 ## Tool (MCP)
 
-Uma função executável exposta pelo servidor MCP que o assistente de IA pode chamar explicitamente. O sync82 expõe 19 tools, agrupadas por etapa do fluxo de trabalho:
+Uma função executável exposta pelo servidor MCP que o assistente de IA pode chamar explicitamente. O sync82 expõe 20 tools, agrupadas por etapa do fluxo de trabalho:
 
 | Grupo | Tools |
 | --- | --- |
@@ -96,6 +96,7 @@ Uma função executável exposta pelo servidor MCP que o assistente de IA pode c
 | Leitura/escrita de memória | `list_files`, `read_memory`, `write_memory`, `append_memory`, `delete_memory`, `edit_entry`, `archive_memory`, `search_memory` |
 | Fluxo de sessão | `load_project_context`, `check_project_health`, `init_project_memory`, `update_project_memory` |
 | Exportação e importação | `export_memory`, `import_memory` |
+| Perfil | `update_profile` — veja [O perfil](./profile.md) |
 
 → Veja: [Referência de Tools](../reference/tools.md)
 

@@ -20,7 +20,7 @@ mcp-sync82/
 ├── cmd/sync82/          ← main.go — CLI dispatch: serve (default), install, uninstall, config, self-update, export, import, search, context, health
 └── internal/
     ├── server/           ← MCP server construction, tool, resource and prompt registration, server icon, JSON-RPC error handling
-    ├── tools/            ← one file per tool — the 19 tools documented in reference/tools.md; registry.go lists them (tools.Registered)
+    ├── tools/            ← one file per tool — the 20 tools documented in reference/tools.md; registry.go lists them (tools.Registered)
     ├── store/            ← SQLite persistence: projects, documents, entries, schema_migrations, full-text indexes
     ├── config/           ← global config (~/.sync82/config.json) and local config (.sync82.json) discovery
     ├── analyzer/         ← stack/description auto-detection, used by init_project_memory's auto_detect

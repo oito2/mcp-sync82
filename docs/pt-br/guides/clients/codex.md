@@ -49,7 +49,7 @@ Inicialize a memória deste projeto. Analise o código automaticamente.
 
 ## 💡 Fluxos de Trabalho Recomendados
 
-As mesmas 19 tools, os mesmos prompts que qualquer outro cliente — veja [Exemplos de Uso](../workflows/examples.md) para cenários completos de ponta a ponta.
+As mesmas 20 tools, os mesmos prompts que qualquer outro cliente — veja [Exemplos de Uso](../workflows/examples.md) para cenários completos de ponta a ponta.
 
 ### Retomando uma sessão
 

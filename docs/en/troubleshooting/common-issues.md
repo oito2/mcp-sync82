@@ -14,7 +14,7 @@ Before investigating any specific problem, run this step first — it resolves m
 
 **Check if the server is connected:**
 
-In your AI client's chat, run its MCP status command (e.g. `/mcp` in Claude Code). If `sync82` appears connected with 19 tools, the server is working — the problem is in vault/project resolution, not the connection.
+In your AI client's chat, run its MCP status command (e.g. `/mcp` in Claude Code). If `sync82` appears connected with 20 tools, the server is working — the problem is in vault/project resolution, not the connection.
 
 If it does not appear, the problem is in the server configuration — see [Connection and PATH Errors](#-connection-and-path-errors) below.
 
@@ -222,7 +222,7 @@ Show me the current vault configuration for this workspace.
 
 ### "No vault exists at …"
 
-**Symptom:** a tool call answers `No vault exists at <path>. Check the "path" argument, the workspace's .sync82.json or "sync82 config set-vault"; a vault is created by create_project, init_project_memory or import_memory.`
+**Symptom:** a tool call answers `No vault exists at <path>. Check the "path" argument, the workspace's .sync82.json or "sync82 config set-vault"; a vault is created by create_project, init_project_memory, import_memory or update_profile.`
 
 **Cause:** the vault file the call resolved to doesn't exist. Reading tools never create a vault, so a typo in `path`, a `.sync82.json` or `sync82 config set-vault` pointing somewhere new, or a fresh install all end here.
 

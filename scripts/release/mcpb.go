@@ -232,7 +232,7 @@ func buildManifest(version string, tools []mcpbTool) mcpbManifest {
 				Title: "Vault database path",
 				Description: "Path of the SQLite vault file that stores project memory. A leading ~ " +
 					"is expanded to the home directory; the file is created by the first create_project, " +
-					"init_project_memory or import_memory.",
+					"init_project_memory, import_memory or update_profile.",
 				Required: false,
 				Default:  dbPathDefault,
 			},

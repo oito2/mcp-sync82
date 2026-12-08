@@ -10,7 +10,7 @@ O `sync82` dá ao seu assistente de IA uma memória persistente e estruturada pa
 
 ## O pipeline
 
-O fluxo tem três estágios: a **resolução de contexto** determina a qual projeto (e qual vault) uma chamada de tool se refere, o **Store** lê/escreve no SQLite, e o **servidor MCP** expõe tudo isso ao cliente de IA como 19 tools via stdio.
+O fluxo tem três estágios: a **resolução de contexto** determina a qual projeto (e qual vault) uma chamada de tool se refere, o **Store** lê/escreve no SQLite, e o **servidor MCP** expõe tudo isso ao cliente de IA como 20 tools via stdio.
 
 ```
 Cliente de IA chama uma tool (ex. update_project_memory)

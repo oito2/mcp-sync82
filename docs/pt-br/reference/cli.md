@@ -17,7 +17,7 @@ sync82
 sync82 serve   # o mesmo, por extenso
 ```
 
-- Registra todas as [19 tools](./tools.md), os [resources](./resources.md) e os [prompts MCP](./mcp-prompts.md).
+- Registra todas as [20 tools](./tools.md), os [resources](./resources.md) e os [prompts MCP](./mcp-prompts.md).
 - Resolve o caminho padrão do vault a partir da variável de ambiente `SYNC82_DB_PATH`, ou `~/.sync82/knowledge.db` se não definida.
 - Registra logs só em stderr — stdout é reservado pro protocolo JSON-RPC.
 - Para de forma limpa com `SIGINT`/`SIGTERM` (assim como os outros subcomandos): o servidor fecha os vaults abertos, registra o desligamento no nível `INFO` e sai com código `0`. Um segundo `SIGINT` (Ctrl-C) encerra o processo na hora, para um desligamento que trava.

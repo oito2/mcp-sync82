@@ -18,6 +18,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -62,6 +63,12 @@ type loadProjectContextArgs struct {
 	MaxEntries int      `json:"max_entries,omitempty"`
 	MaxBytes   int      `json:"max_bytes,omitempty"`
 	Mode       string   `json:"mode,omitempty"`
+	// IncludeProfile, when false, leaves the profile out; nil means true.
+	IncludeProfile *bool `json:"include_profile,omitempty"`
+
+	// profile is the profile's text, read by the caller of projectContext
+	// when IncludeProfile allows it; "" adds no profile section.
+	profile string
 
 	// digest is set when summary mode runs with its defaults (neither
 	// since nor max_entries given): the dated entries older than the ones
@@ -101,21 +108,22 @@ func (t *LoadProjectContextTool) Name() string { return "load_project_context" }
 // Description returns the text shown to the calling agent that explains what
 // the tool does and how to use it.
 func (t *LoadProjectContextTool) Description() string {
-	return `Load a project's memory (every non-blank file) concatenated into one context block, ready to paste into a new session. Overwrite-style files (memory, architecture, stack, next_steps) are always included in full, since they represent current state, not history, and come first. By default (mode "summary") only the 10 most recent dated entries of each log (progress, decisions, custom append kinds) are included in full; older entries follow as a digest, one "- YYYY-MM-DD #id first line" line each, newest first, as many as fit in 40 KB, and a footer counts the entries shown in full, as digest lines and left out. mode "full" includes every entry, cut at 200 KB. "since", "max_entries" and "max_bytes" override these defaults; the response is cut at max_bytes with a note saying so.`
+	return `Load a project's memory (every non-blank file) concatenated into one context block, ready to paste into a new session. Overwrite-style files (memory, architecture, stack, next_steps) are always included in full, since they represent current state, not history, and come first. By default (mode "summary") only the 10 most recent dated entries of each log (progress, decisions, custom append kinds) are included in full; older entries follow as a digest, one "- YYYY-MM-DD #id first line" line each, newest first, as many as fit in 40 KB, and a footer counts the entries shown in full, as digest lines and left out. mode "full" includes every entry, cut at 200 KB. "since", "max_entries" and "max_bytes" override these defaults; the response is cut at max_bytes with a note saying so. When the user has a profile (defaults across projects, see update_profile), it comes last, with the order in which to weigh it against other guidance; include_profile: false leaves it out.`
 }
 
 // InputSchema returns the JSON Schema of the tool's arguments: an object
-// with the optional properties files, since, max_entries and max_bytes plus
-// the project-resolution properties.
+// with the optional properties files, mode, since, max_entries, max_bytes
+// and include_profile plus the project-resolution properties.
 func (t *LoadProjectContextTool) InputSchema() map[string]any {
 	return map[string]any{
 		"type": "object",
 		"properties": targetProperties(targetSchema{}, map[string]any{
-			"files":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only load these specific files/kinds, instead of everything."},
-			"mode":        map[string]any{"type": "string", "enum": []string{contextModeSummary, contextModeFull}, "description": "\"summary\" (default): the 10 most recent dated entries per log in full, then one digest line per older entry while they fit, cut at 40 KB. \"full\": every entry, cut at 200 KB. since, max_entries and max_bytes override these defaults; with since or max_entries there is no digest."},
-			"since":       map[string]any{"type": "string", "description": "Only include dated entries (progress, decisions, custom append kinds) on or after this date (\"YYYY-MM-DD\"). Undated entries are always included. Overwrite-style files are unaffected. In summary mode, giving since lifts the default 10-entry limit."},
-			"max_entries": map[string]any{"type": "integer", "minimum": 0, "description": "Only include the most recent N dated entries per append-only kind (summary mode default: 10). Overwrite-style files are unaffected."},
-			"max_bytes":   map[string]any{"type": "integer", "minimum": minContextBytes, "maximum": maxContextBytes, "description": "Cut the response at this many bytes (default 40960, i.e. 40 KB, in summary mode; 204800, i.e. 200 KB, in full mode), with a note when it is cut."},
+			"files":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only load these specific files/kinds, instead of everything."},
+			"mode":            map[string]any{"type": "string", "enum": []string{contextModeSummary, contextModeFull}, "description": "\"summary\" (default): the 10 most recent dated entries per log in full, then one digest line per older entry while they fit, cut at 40 KB. \"full\": every entry, cut at 200 KB. since, max_entries and max_bytes override these defaults; with since or max_entries there is no digest."},
+			"since":           map[string]any{"type": "string", "description": "Only include dated entries (progress, decisions, custom append kinds) on or after this date (\"YYYY-MM-DD\"). Undated entries are always included. Overwrite-style files are unaffected. In summary mode, giving since lifts the default 10-entry limit."},
+			"max_entries":     map[string]any{"type": "integer", "minimum": 0, "description": "Only include the most recent N dated entries per append-only kind (summary mode default: 10). Overwrite-style files are unaffected."},
+			"max_bytes":       map[string]any{"type": "integer", "minimum": minContextBytes, "maximum": maxContextBytes, "description": "Cut the response at this many bytes (default 40960, i.e. 40 KB, in summary mode; 204800, i.e. 200 KB, in full mode), with a note when it is cut."},
+			"include_profile": map[string]any{"type": "boolean", "description": "Add the user's profile (defaults across projects, see update_profile) as the last section. Default true."},
 		}),
 	}
 }
@@ -180,8 +188,10 @@ func (t *LoadProjectContextTool) Validate(raw json.RawMessage) (any, error) {
 // current-state kinds first, applying since and max_entries to dated
 // history. When dated entries are left out, a footer lists, per kind, how
 // many were shown out of how many, and a requested file that does not exist
-// is named. The block is cut at MaxBytes, footer included. An unresolved
-// project returns the instructional result; a missing project yields the
+// is named. Unless IncludeProfile is false, the profile of the vault
+// DBPathOrDefault picks for Path is the last section (see readProfile). The
+// block is cut at MaxBytes, footer included. An unresolved project returns
+// the instructional result; a missing project yields the
 // error built by wrapNotFound, and other store failures are returned as
 // errors.
 func (t *LoadProjectContextTool) Execute(ctx context.Context, rawArgs any) (ToolResult, error) {
@@ -192,6 +202,11 @@ func (t *LoadProjectContextTool) Execute(ctx context.Context, rawArgs any) (Tool
 	}
 	if err != nil {
 		return ToolResult{}, err
+	}
+	if args.IncludeProfile == nil || *args.IncludeProfile {
+		if args.profile, err = readProfile(ctx, t.Resolver, t.Stores, args.Path); err != nil {
+			return ToolResult{}, err
+		}
 	}
 	text, err := projectContext(ctx, s, rctx.Project, rctx.Subproject, args)
 	if err != nil {
@@ -275,24 +290,62 @@ func projectContext(ctx context.Context, s *store.Store, project, subproject str
 		sections = append(sections, contextSection{kind: k, text: "## " + k + "\n\n" + trimmed})
 	}
 
+	var profile []contextSection
+	if args.profile != "" {
+		profile = []contextSection{{kind: "profile", text: profileSection(args.profile)}}
+	}
 	if len(sections) == 0 {
+		empty := "(no content yet)"
 		if unknownNote != "" {
-			return fmt.Sprintf("# Context: %s\n\n%s", label, unknownNote), nil
+			empty = unknownNote
 		}
-		return fmt.Sprintf("# Context: %s\n\n(no content yet)", label), nil
+		if profile == nil {
+			return fmt.Sprintf("# Context: %s\n\n%s", label, empty), nil
+		}
+		return buildContext(label, append([]contextSection{{text: empty}}, profile...), "", args.MaxBytes), nil
 	}
 	if args.digest && len(omitted) > 0 {
-		digests, err := digestSections(ctx, s, project, subproject, label, sections, omitted, unknownNote, args.MaxBytes)
+		digests, err := digestSections(ctx, s, project, subproject, label, append(slices.Clip(sections), profile...), omitted, unknownNote, args.MaxBytes)
 		if err != nil {
 			return "", err
 		}
 		sections = append(sections, digests...)
 	}
+	sections = append(sections, profile...)
 	footer := omittedFooter(omitted, args.MaxBytes)
 	if unknownNote != "" {
 		footer = strings.TrimSpace(unknownNote + "\n" + footer)
 	}
 	return buildContext(label, sections, footer, args.MaxBytes), nil
+}
+
+// profileHeading and profilePrecedence open the profile section of a
+// context: its heading, and the order in which the agent weighs the
+// profile against other guidance.
+const (
+	profileHeading    = "## Profile (your defaults across projects)"
+	profilePrecedence = "When these defaults conflict with other guidance, follow, in this order: the user's current instructions, the repository's rules files (AGENTS.md, CLAUDE.md and the like), this project's memory, then this profile."
+)
+
+// profileSection returns the profile section of a context holding
+// profile, the profile's text.
+func profileSection(profile string) string {
+	return profileHeading + "\n\n" + profilePrecedence + "\n\n" + strings.TrimSpace(profile)
+}
+
+// readProfile returns the profile's text from the vault DBPathOrDefault
+// picks for path, or "" when that vault or the profile does not exist. It
+// never creates the vault. Store failures are returned as errors.
+func readProfile(ctx context.Context, r *Resolver, stores *store.Manager, path string) (string, error) {
+	s, err := stores.GetExisting(ctx, r.DBPathOrDefault(path))
+	if errors.Is(err, store.ErrVaultNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	profile, _, err := s.ReadProfile(ctx)
+	return profile, err
 }
 
 // Shape of the digest summary mode adds after the full sections: the most

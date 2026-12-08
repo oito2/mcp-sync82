@@ -28,6 +28,7 @@ Entenda o que é MCP, por que este servidor existe e como ele funciona intername
 - [Por que sync82?](./concepts/why-sync82.md) — O problema que o servidor resolve e quando usá-lo.
 - [Como o sync82 funciona](./concepts/how-sync82-works.md) — O fluxo entre seu agente de IA, as tools e o vault.
 - [Arquitetura](./concepts/architecture.md) — Modelo de armazenamento, resolução de contexto e organização dos pacotes.
+- [O perfil](./concepts/profile.md) — Seus padrões para todos os projetos, carregados com cada um.
 - [Glossário](./concepts/glossary.md) — Termos e conceitos usados nesta documentação.
 
 ---
@@ -63,7 +64,7 @@ Configure o servidor no seu assistente de IA preferido.
 
 Consulte as tools e comandos disponíveis no servidor.
 
-- [Tools](./reference/tools.md) — As 19 tools MCP que a IA pode chamar, referência completa de parâmetros.
+- [Tools](./reference/tools.md) — As 20 tools MCP que a IA pode chamar, referência completa de parâmetros.
 - [Resources](./reference/resources.md) — A memória dos projetos como resources MCP somente leitura (`sync82://projects/...`).
 - [Prompts MCP](./reference/mcp-prompts.md) — Os prompts `start_session` e `end_session`.
 - [CLI](./reference/cli.md) — Todos os subcomandos da CLI `sync82`: `install`, `uninstall`, `config`, `self-update`, `export`, `import`, `search`, `context`, `health`.

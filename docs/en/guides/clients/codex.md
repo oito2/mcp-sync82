@@ -49,7 +49,7 @@ Initialize memory for this project. Analyze the codebase automatically.
 
 ## 💡 Recommended Workflows
 
-Same 19 tools, same prompts as every other client — see [Usage Examples](../workflows/examples.md) for full end-to-end scenarios.
+Same 20 tools, same prompts as every other client — see [Usage Examples](../workflows/examples.md) for full end-to-end scenarios.
 
 ### Resuming a session
 

@@ -197,7 +197,11 @@ func (r *Resources) Read(ctx context.Context, uri string) (string, error) {
 
 	var text string
 	if target.file == "" {
-		text, err = projectContext(ctx, s, target.project, target.subproject, summaryContextArgs())
+		args := summaryContextArgs()
+		if args.profile, err = readProfile(ctx, r.Resolver, r.Stores, ""); err != nil {
+			return "", err
+		}
+		text, err = projectContext(ctx, s, target.project, target.subproject, args)
 	} else {
 		var found bool
 		text, found, err = readMemoryContent(ctx, s, target.project, target.subproject, target.file, false, false)

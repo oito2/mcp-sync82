@@ -14,7 +14,7 @@ Resources sempre leem o **vault padrão** — o que uma chamada de tool usa quan
 
 | Template de URI | Conteúdo |
 |---|---|
-| `sync82://projects/{project}/context` | A memória do projeto num único bloco, exatamente o que o [`load_project_context`](./tools.md#load_project_context) devolve sem argumentos: arquivos de estado atual por inteiro, as 10 entradas mais recentes de cada log, um resumo de uma linha das entradas mais antigas, cortado em 40 KB, com o rodapé de histórico. |
+| `sync82://projects/{project}/context` | A memória do projeto num único bloco, exatamente o que o [`load_project_context`](./tools.md#load_project_context) devolve sem argumentos: arquivos de estado atual por inteiro, as 10 entradas mais recentes de cada log, um resumo de uma linha das entradas mais antigas e o [perfil](../concepts/profile.md), cortado em 40 KB, com o rodapé de histórico. |
 | `sync82://projects/{project}/files/{file}` | Um arquivo de memória (`memory`, `architecture`, `stack`, `decisions`, `progress`, `next_steps` ou um customizado), exatamente o que o [`read_memory`](./tools.md#read_memory) devolve. |
 | `sync82://projects/{project}/subprojects/{subproject}/context` | O mesmo que o contexto do projeto, para um subprojeto. |
 | `sync82://projects/{project}/subprojects/{subproject}/files/{file}` | O mesmo que um arquivo do projeto, para um subprojeto. |

@@ -28,6 +28,7 @@ Understand what MCP is, why this server exists and how it works internally.
 - [Why sync82?](./concepts/why-sync82.md) — The problem the server solves and when to use it.
 - [How sync82 works](./concepts/how-sync82-works.md) — The flow between your AI agent, the tools, and the vault.
 - [Architecture](./concepts/architecture.md) — Storage model, context resolution, and package layout.
+- [The profile](./concepts/profile.md) — Your defaults across every project, loaded with each one.
 - [Glossary](./concepts/glossary.md) — Terms and concepts used in this documentation.
 
 ---
@@ -63,7 +64,7 @@ Configure the server in your preferred AI assistant.
 
 Consult the tools and commands available on the server.
 
-- [Tools](./reference/tools.md) — All 19 MCP tools the AI can call, full parameter reference.
+- [Tools](./reference/tools.md) — All 20 MCP tools the AI can call, full parameter reference.
 - [Resources](./reference/resources.md) — Project memory as read-only MCP resources (`sync82://projects/...`).
 - [MCP Prompts](./reference/mcp-prompts.md) — The `start_session` and `end_session` prompts.
 - [CLI](./reference/cli.md) — All `sync82` CLI subcommands: `install`, `uninstall`, `config`, `self-update`, `export`, `import`, `search`, `context`, `health`.

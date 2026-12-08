@@ -34,7 +34,8 @@ A memória é armazenada num banco SQLite embutido e o projeto é distribuído c
 
 - **Seis arquivos de memória padrão por projeto**, mais qualquer arquivo customizado, para projetos e seus subprojetos (monorepos, ecossistemas de plugins).
 - **Descoberta automática do projeto** — um `.sync82.json` no workspace faz com que o agente nunca mais precise dizer o nome do projeto.
-- **19 tools MCP** — carregue o contexto inteiro de um projeto numa chamada, salve uma sessão numa chamada, busque no vault inteiro, arquive histórico antigo, exporte/importe Markdown puro — além de resources MCP somente leitura com a memória de cada projeto e os prompts `start_session`/`end_session`.
+- **Um perfil para todos os projetos** — suas preferências gerais (idioma, tom, ferramentas) salvas uma vez e carregadas com todo projeto; veja [O perfil](concepts/profile.md).
+- **20 tools MCP** — carregue o contexto inteiro de um projeto numa chamada, salve uma sessão numa chamada, busque no vault inteiro, arquive histórico antigo, exporte/importe Markdown puro — além de resources MCP somente leitura com a memória de cada projeto e os prompts `start_session`/`end_session`.
 - **Configuração de clientes em um passo** — `sync82 install` registra o sync82 no Claude Code, Claude Desktop, Antigravity, Codex, OpenCode, Cursor, Zed e Cline; `sync82 uninstall` o remove.
 - **Local e privado** — só transporte stdio, nenhum serviço de rede, um arquivo SQLite por vault.
 - **Releases verificáveis** — checksums SHA-256, uma assinatura Sigstore e atestações de proveniência de build do GitHub; uma extensão do Claude Desktop (`sync82.mcpb`) e uma entrada no [MCP Registry](https://registry.modelcontextprotocol.io/).
@@ -48,7 +49,7 @@ A memória é armazenada num banco SQLite embutido e o projeto é distribuído c
 | `progress` | só-anexa, datado | Trabalho concluído, sessão por sessão |
 | `next_steps` | sobrescrita | O que fazer a seguir |
 
-### Tools (19)
+### Tools (20)
 
 O agente de IA chama essas tools via MCP — ele nunca toca o banco de dados diretamente. Referência completa de parâmetros em [Referência de Tools](reference/tools.md).
 
@@ -73,6 +74,7 @@ O agente de IA chama essas tools via MCP — ele nunca toca o banco de dados dir
 | `update_project_memory` | Salva o trabalho de uma sessão (progresso, decisões, próximos passos etc.) numa única chamada |
 | `export_memory` | Exporta a memória de um projeto para arquivos `.md` em disco |
 | `import_memory` | Importa a memória de um projeto a partir de arquivos `.md` — o inverso de `export_memory` |
+| `update_profile` | Substitui ou apaga seu perfil: padrões para todos os projetos, carregados com cada um |
 
 `list_projects`, `list_files`, `check_project_health` e `search_memory` também devolvem JSON (`format: "json"`). Além das tools, o sync82 serve a memória de cada projeto como [resources MCP](reference/resources.md) (`sync82://projects/<projeto>/context`) e dois [prompts MCP](reference/mcp-prompts.md), `start_session` e `end_session`. Não sabe bem o que digitar pro seu agente? Veja os [Prompts de Exemplo](prompts.md).
 
