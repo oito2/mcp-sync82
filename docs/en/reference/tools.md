@@ -208,12 +208,12 @@ Archive old dated entries from `progress` or `decisions`, keeping only the last 
 | `filename` | string (`progress` \| `decisions`) | ✅ | Which append-only file to archive. |
 | `keep_days` | integer | ❌ | Entries older than this many days are archived (default 90, from 1 to 36500). |
 | `summary` | string | ❌ | A summary of the entries being archived, written by the agent. It is added as one new active entry in the same transaction that archives them. |
-| `dry_run` | boolean | ❌ | When `true`, list the entries that would be archived — date, entry id and first line, up to 200 — without changing anything. |
+| `dry_run` | boolean | ❌ | When `true`, list the entries that would be archived — date, entry id and first line, up to 200 — and the facts they mention, without changing anything. |
 | `path` | string | ❌ | Vault path override. |
 
 Archived entries leave `read_memory` and `load_project_context`, so what they said is no longer in the agent's context. sync82 never writes a summary itself (it makes no LLM calls), but it can keep one written by the agent:
 
-1. Call with `dry_run: true` to see which entries would go.
+1. Call with `dry_run: true` to see which entries would go. The report ends with `Facts mentioned in these entries (keep them in the summary): …` — the exact details the entries mention that a summary tends to lose: code spans, URLs, file names and paths, versions, commit SHAs, issue references (`#12`) and code identifiers (`snake_case`, `camelCase`, `PascalCase`, `pkg.Func`), in the order they first appear, each once, up to 100 of them (4 KB); `…` marks that more were found. The list is advice for writing the summary: sync82 doesn't check the summary against it.
 2. Read them (`read_memory`) and write a summary.
 3. Call again with the same `keep_days` and `summary`.
 

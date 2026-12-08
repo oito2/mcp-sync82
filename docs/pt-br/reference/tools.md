@@ -208,12 +208,12 @@ Arquiva entradas datadas antigas de `progress` ou `decisions`, mantendo ativos s
 | `filename` | string (`progress` \| `decisions`) | ✅ | Qual arquivo só-anexa arquivar. |
 | `keep_days` | integer | ❌ | Entradas mais antigas que esse número de dias são arquivadas (padrão 90, de 1 a 36500). |
 | `summary` | string | ❌ | Um resumo das entradas que estão sendo arquivadas, escrito pelo agente. É adicionado como uma nova entrada ativa na mesma transação que as arquiva. |
-| `dry_run` | boolean | ❌ | Quando `true`, lista as entradas que seriam arquivadas — data, id da entrada e primeira linha, até 200 — sem mudar nada. |
+| `dry_run` | boolean | ❌ | Quando `true`, lista as entradas que seriam arquivadas — data, id da entrada e primeira linha, até 200 — e os fatos que elas citam, sem mudar nada. |
 | `path` | string | ❌ | Override do caminho do vault. |
 
 Entradas arquivadas saem do `read_memory` e do `load_project_context`, então o que elas diziam deixa de estar no contexto do agente. O sync82 nunca escreve um resumo por conta própria (não faz chamadas a LLM), mas pode guardar um escrito pelo agente:
 
-1. Chame com `dry_run: true` para ver quais entradas sairiam.
+1. Chame com `dry_run: true` para ver quais entradas sairiam. O relatório termina com `Facts mentioned in these entries (keep them in the summary): …` — os detalhes exatos que as entradas citam e que um resumo costuma perder: trechos de código, URLs, nomes de arquivo e caminhos, versões, SHAs de commit, referências de issue (`#12`) e identificadores de código (`snake_case`, `camelCase`, `PascalCase`, `pkg.Func`), na ordem em que aparecem pela primeira vez, uma vez cada, até 100 deles (4 KB); `…` indica que havia mais. A lista é uma orientação para escrever o resumo: o sync82 não confere o resumo com ela.
 2. Leia essas entradas (`read_memory`) e escreva um resumo.
 3. Chame de novo com o mesmo `keep_days` e o `summary`.
 

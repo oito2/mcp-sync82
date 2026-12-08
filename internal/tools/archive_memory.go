@@ -63,7 +63,7 @@ func (t *ArchiveMemoryTool) Name() string { return "archive_memory" }
 // Description returns the text shown to the calling agent that explains what
 // the tool does and how to use it.
 func (t *ArchiveMemoryTool) Description() string {
-	return `Archive old dated entries from progress.md or decisions.md, keeping only the last N days active (counted in UTC). Entries without a date header are never archived. Archived entries leave the loaded context; to keep what they said, first call with dry_run: true (lists the entries that would be archived, writes nothing), read them with read_memory, then call again with summary: the summary is added as a new active entry in the same step, dated today (UTC) and headed "## YYYY-MM-DD — Summary of N archived entries (from … to …)" unless it has its own "## YYYY-MM-DD" header, which must not be older than the archive cutoff. The project must be given via project or workspace_root, not taken from the last session.`
+	return `Archive old dated entries from progress.md or decisions.md, keeping only the last N days active (counted in UTC). Entries without a date header are never archived. Archived entries leave the loaded context; to keep what they said, first call with dry_run: true (lists the entries that would be archived and the facts they mention — paths, versions, identifiers, SHAs — writes nothing), read them with read_memory, then call again with summary, keeping those facts: the summary is added as a new active entry in the same step, dated today (UTC) and headed "## YYYY-MM-DD — Summary of N archived entries (from … to …)" unless it has its own "## YYYY-MM-DD" header, which must not be older than the archive cutoff. The project must be given via project or workspace_root, not taken from the last session.`
 }
 
 // InputSchema returns the JSON Schema of the tool's arguments: an object
@@ -76,7 +76,7 @@ func (t *ArchiveMemoryTool) InputSchema() map[string]any {
 			"filename":  map[string]any{"type": "string", "enum": []string{"progress", "decisions"}, "description": "Which append-only file to archive."},
 			"keep_days": map[string]any{"type": "integer", "minimum": 1, "maximum": maxKeepDays, "description": "Entries older than this many days are archived (default 90, maximum 36500)."},
 			"summary":   map[string]any{"type": "string", "description": "A summary of the entries being archived, written by you, added as one new active entry in the same step. Without its own \"## YYYY-MM-DD\" header it gets one dated today; its own header must not be older than the archive cutoff (today minus keep_days). Not written when nothing is archived."},
-			"dry_run":   map[string]any{"type": "boolean", "description": "List the entries that would be archived (date and first line) without changing anything."},
+			"dry_run":   map[string]any{"type": "boolean", "description": "List the entries that would be archived (date and first line) and the facts they mention, without changing anything."},
 		}),
 		"required": []string{"filename"},
 	}
@@ -221,7 +221,9 @@ func summaryEntry(summary string, archived store.ArchiveResult, today string) (d
 // formatArchiveDryRun returns the dry-run report of archive_memory for
 // target (label/file plus context note): the entries that would be
 // archived, at most maxDryRunEntries of them, each as its date and
-// entryPreview, and, when withSummary is set, where the summary would go.
+// entryPreview, then the facts all of them mention (keepTokens), which a
+// summary should keep, and, when withSummary is set, where the summary
+// would go.
 func formatArchiveDryRun(entries []store.Entry, target string, keepDays int, withSummary bool) string {
 	if len(entries) == 0 {
 		text := fmt.Sprintf("Dry run — nothing would be archived in %s: no dated entry is older than %d days.", target, keepDays)
@@ -240,6 +242,17 @@ func formatArchiveDryRun(entries []store.Entry, target string, keepDays int, wit
 			break
 		}
 		fmt.Fprintf(&b, "- [%s] entry %d: %s\n", e.EntryDate, e.ID, entryPreview(e.Body))
+	}
+	bodies := make([]string, len(entries))
+	for i, e := range entries {
+		bodies[i] = e.Body
+	}
+	if tokens, truncated := keepTokens(bodies); len(tokens) > 0 {
+		list := strings.Join(tokens, ", ")
+		if truncated {
+			list += ", …"
+		}
+		fmt.Fprintf(&b, "Facts mentioned in these entries (keep them in the summary): %s\n", list)
 	}
 	if withSummary {
 		b.WriteString("The summary would be added as a new active entry dated today, unless it has its own date header.")

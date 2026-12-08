@@ -39,7 +39,7 @@
   "archive_memory": {
     "properties": {
       "dry_run": {
-        "description": "List the entries that would be archived (date and first line) without changing anything.",
+        "description": "List the entries that would be archived (date and first line) and the facts they mention, without changing anything.",
         "type": "boolean"
       },
       "filename": {
