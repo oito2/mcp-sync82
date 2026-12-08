@@ -260,14 +260,14 @@ func (s *Store) SearchText(ctx context.Context, opts SearchOptions) ([]SearchRes
 		return []SearchResult{}, info, nil
 	}
 	// The page holds limit+1 lines, or the rest of all when fewer remain;
-	// comparing against the remaining count keeps a huge limit from
-	// overflowing offset+limit+1.
-	end := len(all)
-	if limit < end-offset {
-		end = offset + limit + 1
+	// comparing limit with the remaining count keeps a huge limit from
+	// overflowing.
+	page := all[offset:]
+	if limit < len(page) {
+		page = page[:limit+1]
 	}
-	out := make([]SearchResult, 0, end-offset)
-	for _, m := range all[offset:end] {
+	out := make([]SearchResult, 0, len(page))
+	for _, m := range page {
 		out = append(out, m.SearchResult)
 	}
 	return out, info, nil
