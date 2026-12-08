@@ -300,7 +300,8 @@ prints its text or, with --json, its JSON report. No match is not an error.`
                       [--path <vault>]
 
 Prints a project's memory as the load_project_context tool returns it: the
-recent history by default, everything with --full.`
+recent history by default, with older entries as one-line digests,
+everything with --full.`
 	case "health":
 		return `Usage: sync82 health <project> [subproject] [--json] [--stale-days <n>] [--path <vault>]
        sync82 health --all [--json] [--stale-days <n>] [--path <vault>]

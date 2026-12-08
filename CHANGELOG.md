@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `load_project_context` in its default `summary` mode (and the `sync82://projects/{project}/context` resource and `sync82 context`, which share its output) lists the dated entries older than the 10 shown in full as a digest: one `- YYYY-MM-DD #id first line` line each, newest first, after the full sections, as many as fit in the 40 KB budget, every log in turn. The footer, now `[older history condensed — …]`, counts per log the entries shown in full, as digest lines and left out. With `since` or `max_entries`, and in `full` mode, the output is unchanged.
 - Release binaries are built with Go 1.27 (up from 1.26) and the MCP Go SDK v1.9.0 (up from v1.8.0), which enforces the stdio message size limit even when a message arrives in pieces and answers handler failures with the standard JSON-RPC internal error code (`-32603`). Building from source still needs Go 1.26 or newer.
 
 ## [1.3.3] - 2026-11-24

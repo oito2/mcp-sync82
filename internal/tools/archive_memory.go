@@ -266,13 +266,21 @@ func formatArchiveDryRun(entries []store.Entry, target string, keepDays int, wit
 // "## YYYY-MM-DD" header, trimmed and cut to maxDryRunLineRunes characters,
 // or "(empty)" when there is none.
 func EntryPreview(body string) string {
-	for _, line := range strings.Split(body, "\n") {
+	return firstLine(body, maxDryRunLineRunes)
+}
+
+// firstLine returns the first non-blank line of body that is not a
+// "## YYYY-MM-DD" header, trimmed and, when longer than maxRunes
+// characters, cut to maxRunes and ended with "…"; or "(empty)" when there
+// is no such line.
+func firstLine(body string, maxRunes int) string {
+	for line := range strings.SplitSeq(body, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || dateHeaderPattern.MatchString(line) {
 			continue
 		}
-		if utf8.RuneCountInString(line) > maxDryRunLineRunes {
-			line = string([]rune(line)[:maxDryRunLineRunes]) + "…"
+		if utf8.RuneCountInString(line) > maxRunes {
+			line = string([]rune(line)[:maxRunes]) + "…"
 		}
 		return line
 	}

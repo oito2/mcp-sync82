@@ -214,7 +214,7 @@ sync82 search <consulta> --path <vault>
 Imprime a memória de um projeto — o equivalente em CLI da tool [`load_project_context`](./tools.md#load_project_context), com a mesma saída.
 
 ```bash
-sync82 context <projeto> [subprojeto]                   # resumo: histórico recente, arquivos de estado atual completos
+sync82 context <projeto> [subprojeto]                   # resumo: histórico recente, entradas antigas em linhas de resumo
 sync82 context <projeto> --full                         # tudo (modo "full")
 sync82 context <projeto> --since 2026-09-01 --max-entries 50 --max-bytes 100000
 sync82 context <projeto> --files memory,next_steps

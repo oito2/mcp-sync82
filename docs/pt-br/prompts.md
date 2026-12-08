@@ -63,7 +63,7 @@ Pedidos que você pode digitar para o seu agente de IA, em linguagem natural, pa
 - **Parâmetros esperados:** nenhum (o workspace atual), ou o nome do projeto.
 - **Exemplo:**
   > "Carregue o contexto do projeto antes de começarmos."
-- **Resultado esperado:** `load_project_context` devolve todo arquivo de memória não vazio num único bloco: `memory`, `architecture`, `stack` e `next_steps` primeiro e por inteiro, depois os outros arquivos em ordem alfabética. Logs como `progress` e `decisions` trazem só as 10 entradas datadas mais recentes; um rodapé diz quantas ficaram de fora.
+- **Resultado esperado:** `load_project_context` devolve todo arquivo de memória não vazio num único bloco: `memory`, `architecture`, `stack` e `next_steps` primeiro e por inteiro, depois os outros arquivos em ordem alfabética. Logs como `progress` e `decisions` trazem por inteiro só as 10 entradas datadas mais recentes, e as mais antigas como resumos de uma linha (data, id, primeira linha); um rodapé as conta.
 
 ### Começar ou encerrar uma sessão com um atalho
 

@@ -260,9 +260,9 @@ Naming the tool explicitly ensures the AI uses it instead of responding with gen
 
 ### The loaded context is missing older progress or decisions
 
-**Symptom:** after `load_project_context`, the AI only knows the latest entries of `progress`/`decisions`, and the response ends with `[older history omitted — ...]`.
+**Symptom:** after `load_project_context`, the AI only knows the latest entries of `progress`/`decisions`, and the response ends with `[older history condensed — ...]` or `[older history omitted — ...]`.
 
-**Cause:** by default `load_project_context` runs in `summary` mode: the 10 most recent dated entries of each log, within 40 KB, so the response fits the tool-output limits of MCP clients. Claude Code, for example, saves a result larger than 50,000 characters to a file instead of showing it.
+**Cause:** by default `load_project_context` runs in `summary` mode: the 10 most recent dated entries of each log in full and older ones as one-line digests, within 40 KB, so the response fits the tool-output limits of MCP clients. Claude Code, for example, saves a result larger than 50,000 characters to a file instead of showing it.
 
 **Solution:** ask for what you need — a date ("load the decisions since 2026-09-01" → `since`), a number of entries (`max_entries`), or everything (`mode: "full"`). To find one specific old entry, `search_memory` is cheaper than loading the whole history.
 

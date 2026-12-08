@@ -268,15 +268,29 @@ Carrega a memória de um projeto (todo arquivo não-vazio) concatenada num únic
 |---|---|---|---|
 | `project`, `subproject`, `workspace_root`, `search_parent_dirs` | — | ❌ | Argumentos de contexto padrão. |
 | `files` | array de strings | ❌ | Carrega só esses arquivos/kinds específicos, em vez de tudo. Um nome sem arquivo aparece como `[no file named: …]`, ou é contado (`[N requested files not found]`) quando essa nota ocuparia mais de um quarto de `max_bytes`. |
-| `mode` | string (`summary` \| `full`) | ❌ | `summary` (padrão): as 10 entradas datadas mais recentes por kind append-only, resposta cortada em 40 KB. `full`: todas as entradas, resposta cortada em 200 KB. `since`, `max_entries` e `max_bytes` substituem esses padrões. |
+| `mode` | string (`summary` \| `full`) | ❌ | `summary` (padrão): as 10 entradas datadas mais recentes por kind append-only por inteiro, depois um resumo de uma linha das entradas mais antigas enquanto couberem, resposta cortada em 40 KB. `full`: todas as entradas, resposta cortada em 200 KB. `since`, `max_entries` e `max_bytes` substituem esses padrões. |
 | `since` | string (`YYYY-MM-DD`) | ❌ | Inclui só entradas datadas (`progress`, `decisions`, ou um kind customizado de anexação) nessa data ou depois. Entradas sem data são sempre incluídas. Arquivos de sobrescrita não são afetados. No modo `summary`, informar `since` remove o limite padrão de 10 entradas. |
 | `max_entries` | integer | ❌ | Inclui só as N entradas datadas mais recentes por kind append-only (padrão 10 no modo `summary`). Entradas sem data (como um título antes da primeira entrada datada) são sempre incluídas e não contam para N. Arquivos de sobrescrita não são afetados. |
 | `max_bytes` | integer | ❌ | Tamanho máximo da resposta, em bytes (padrão 40960 = 40 KB no modo `summary`, 204800 = 200 KB no modo `full`; de 1024 a 52428800). |
 | `path` | string | ❌ | Override do caminho do vault. |
 
-Para um projeto de longa duração, `progress`/`decisions` crescem sem limite, então o modo `summary` — o padrão — carrega só o histórico recente: as 10 entradas datadas mais recentes de cada log, dentro de 40 KB. Isso fica abaixo do limite de 50.000 caracteres a partir do qual o Claude Code salva o resultado de uma tool em arquivo em vez de mostrá-lo. `since`/`max_entries` escolhem outro recorte do histórico, e `mode: "full"` carrega todas as entradas. `memory`, `architecture`, `stack` e `next_steps` sempre carregam por completo: eles representam estado atual, não histórico, então não há nada datado pra filtrar. Eles vêm primeiro, seguidos dos outros arquivos em ordem alfabética.
+Para um projeto de longa duração, `progress`/`decisions` crescem sem limite, então o modo `summary` — o padrão — carrega por inteiro só o histórico recente: as 10 entradas datadas mais recentes de cada log, dentro de 40 KB. Isso fica abaixo do limite de 50.000 caracteres a partir do qual o Claude Code salva o resultado de uma tool em arquivo em vez de mostrá-lo. `since`/`max_entries` escolhem outro recorte do histórico, e `mode: "full"` carrega todas as entradas. `memory`, `architecture`, `stack` e `next_steps` sempre carregam por completo: eles representam estado atual, não histórico, então não há nada datado pra filtrar. Eles vêm primeiro, seguidos dos outros arquivos em ordem alfabética.
 
-Quando entradas datadas ficam de fora — pelo padrão do `summary`, por `since` ou por `max_entries` — a resposta termina com um rodapé por kind, por exemplo:
+Com os padrões do `summary` (sem `since` nem `max_entries`), as entradas mais antigas de cada log vêm depois das seções completas como um resumo — uma linha por entrada, da mais nova para a mais antiga, com a data, o id e a primeira linha (cortada em 120 caracteres; cabeçalhos `## YYYY-MM-DD` são pulados):
+
+```text
+## progress — older entries, newest first
+- 2026-09-14 #812 Moved the installer backups next to the client config
+- 2026-09-12 #806 Fixed the FTS5 quoting of search terms
+```
+
+O resumo leva quantas linhas couberem em `max_bytes`, um log de cada vez, alternando, para todo log receber algumas. O id é o que o `edit_entry` recebe e que o `read_memory` mostra com `with_ids`; o `search_memory` acha uma entrada pelas palavras. O rodapé então conta, por log, as entradas mostradas por inteiro, como linhas de resumo e deixadas de fora:
+
+```text
+[older history condensed — progress: 10 of 142 dated entries in full, 96 as digest lines, 36 left out (oldest shown 2026-09-15); find a digest entry with search_memory, or see its full text with read_memory ("with_ids" shows the ids); load more with "max_entries" or "since", or set "mode" to "full"]
+```
+
+Quando entradas datadas ficam de fora por `since` ou `max_entries`, ou no modo `full` por `max_bytes`, não há resumo, e o rodapé só conta o que foi mostrado:
 
 ```text
 [older history omitted — progress: 10 of 142 dated entries shown (oldest shown 2026-09-15); load more with "max_entries" or "since", or set "mode" to "full"]

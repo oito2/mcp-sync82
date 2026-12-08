@@ -41,10 +41,12 @@ import (
 // custom write-mode kind) represents current state, not history, so the
 // filter never applies to one — see filteredContent. "mode" picks the
 // defaults: "summary" (the default) keeps the most recent
-// summaryMaxEntries dated entries per kind within summaryContextBytes,
-// "full" keeps every entry within fullContextBytes. When dated entries are
-// left out, a footer says how many per kind. The response is cut at
-// max_bytes.
+// summaryMaxEntries dated entries per kind in full within
+// summaryContextBytes and, when neither since nor max_entries is given,
+// lists the older ones after the full sections, one digest line each, as
+// many as fit; "full" keeps every entry within fullContextBytes. When
+// dated entries are left out of the full sections, a footer says how many
+// per kind. The response is cut at max_bytes.
 type LoadProjectContextTool struct {
 	Resolver *Resolver
 	Stores   *store.Manager
@@ -60,6 +62,11 @@ type loadProjectContextArgs struct {
 	MaxEntries int      `json:"max_entries,omitempty"`
 	MaxBytes   int      `json:"max_bytes,omitempty"`
 	Mode       string   `json:"mode,omitempty"`
+
+	// digest is set when summary mode runs with its defaults (neither
+	// since nor max_entries given): the dated entries older than the ones
+	// shown in full are then listed one line each (see digestLines).
+	digest bool
 }
 
 // The values of the "mode" argument.
@@ -94,7 +101,7 @@ func (t *LoadProjectContextTool) Name() string { return "load_project_context" }
 // Description returns the text shown to the calling agent that explains what
 // the tool does and how to use it.
 func (t *LoadProjectContextTool) Description() string {
-	return `Load a project's memory (every non-blank file) concatenated into one context block, ready to paste into a new session. Overwrite-style files (memory, architecture, stack, next_steps) are always included in full, since they represent current state, not history, and come first. By default (mode "summary") only the 10 most recent dated entries of each log (progress, decisions, custom append kinds) are included and the response is cut at 40 KB; a footer says how many entries were left out. mode "full" includes every entry, cut at 200 KB. "since", "max_entries" and "max_bytes" override these defaults; the response is cut at max_bytes with a note saying so.`
+	return `Load a project's memory (every non-blank file) concatenated into one context block, ready to paste into a new session. Overwrite-style files (memory, architecture, stack, next_steps) are always included in full, since they represent current state, not history, and come first. By default (mode "summary") only the 10 most recent dated entries of each log (progress, decisions, custom append kinds) are included in full; older entries follow as a digest, one "- YYYY-MM-DD #id first line" line each, newest first, as many as fit in 40 KB, and a footer counts the entries shown in full, as digest lines and left out. mode "full" includes every entry, cut at 200 KB. "since", "max_entries" and "max_bytes" override these defaults; the response is cut at max_bytes with a note saying so.`
 }
 
 // InputSchema returns the JSON Schema of the tool's arguments: an object
@@ -105,7 +112,7 @@ func (t *LoadProjectContextTool) InputSchema() map[string]any {
 		"type": "object",
 		"properties": targetProperties(targetSchema{}, map[string]any{
 			"files":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only load these specific files/kinds, instead of everything."},
-			"mode":        map[string]any{"type": "string", "enum": []string{contextModeSummary, contextModeFull}, "description": "\"summary\" (default): the 10 most recent dated entries per log, cut at 40 KB. \"full\": every entry, cut at 200 KB. since, max_entries and max_bytes override these defaults."},
+			"mode":        map[string]any{"type": "string", "enum": []string{contextModeSummary, contextModeFull}, "description": "\"summary\" (default): the 10 most recent dated entries per log in full, then one digest line per older entry while they fit, cut at 40 KB. \"full\": every entry, cut at 200 KB. since, max_entries and max_bytes override these defaults; with since or max_entries there is no digest."},
 			"since":       map[string]any{"type": "string", "description": "Only include dated entries (progress, decisions, custom append kinds) on or after this date (\"YYYY-MM-DD\"). Undated entries are always included. Overwrite-style files are unaffected. In summary mode, giving since lifts the default 10-entry limit."},
 			"max_entries": map[string]any{"type": "integer", "minimum": 0, "description": "Only include the most recent N dated entries per append-only kind (summary mode default: 10). Overwrite-style files are unaffected."},
 			"max_bytes":   map[string]any{"type": "integer", "minimum": minContextBytes, "maximum": maxContextBytes, "description": "Cut the response at this many bytes (default 40960, i.e. 40 KB, in summary mode; 204800, i.e. 200 KB, in full mode), with a note when it is cut."},
@@ -157,6 +164,7 @@ func (t *LoadProjectContextTool) Validate(raw json.RawMessage) (any, error) {
 	}
 	if args.Mode == contextModeSummary && args.Since == "" && args.MaxEntries == 0 {
 		args.MaxEntries = summaryMaxEntries
+		args.digest = true
 	}
 	if args.MaxBytes == 0 {
 		args.MaxBytes = fullContextBytes
@@ -196,7 +204,7 @@ func (t *LoadProjectContextTool) Execute(ctx context.Context, rawArgs any) (Tool
 // in summary mode with every default: the arguments Validate produces for
 // a call that gives none.
 func summaryContextArgs() loadProjectContextArgs {
-	return loadProjectContextArgs{Mode: contextModeSummary, MaxEntries: summaryMaxEntries, MaxBytes: summaryContextBytes}
+	return loadProjectContextArgs{Mode: contextModeSummary, MaxEntries: summaryMaxEntries, MaxBytes: summaryContextBytes, digest: true}
 }
 
 // projectContext builds the load_project_context block of project and
@@ -254,7 +262,7 @@ func projectContext(ctx context.Context, s *store.Store, project, subproject str
 				return "", err
 			}
 			if fc.shownDated < stats.Dated {
-				omitted = append(omitted, omittedHistory{kind: k, shown: fc.shownDated, total: stats.Dated, oldestShown: fc.oldestShownDate})
+				omitted = append(omitted, omittedHistory{kind: k, shown: fc.shownDated, total: stats.Dated, oldestShown: fc.oldestShownDate, digest: args.digest})
 			}
 		}
 		if !fc.ok {
@@ -273,11 +281,114 @@ func projectContext(ctx context.Context, s *store.Store, project, subproject str
 		}
 		return fmt.Sprintf("# Context: %s\n\n(no content yet)", label), nil
 	}
+	if args.digest && len(omitted) > 0 {
+		digests, err := digestSections(ctx, s, project, subproject, label, sections, omitted, unknownNote, args.MaxBytes)
+		if err != nil {
+			return "", err
+		}
+		sections = append(sections, digests...)
+	}
 	footer := omittedFooter(omitted, args.MaxBytes)
 	if unknownNote != "" {
 		footer = strings.TrimSpace(unknownNote + "\n" + footer)
 	}
 	return buildContext(label, sections, footer, args.MaxBytes), nil
+}
+
+// Shape of the digest summary mode adds after the full sections: the most
+// characters of an entry's first line a digest line keeps, and the fewest
+// bytes a digest line ("\n- YYYY-MM-DD #N x") can take.
+const (
+	digestLineRunes    = 120
+	minDigestLineBytes = len("\n- 2006-01-02 #1 x")
+)
+
+// sectionSeparator is the text buildContext puts between two sections, and
+// between the last section and the footer.
+const sectionSeparator = "\n\n---\n\n"
+
+// digestSections returns, for each kind in omitted (in that order) that
+// has room, a section listing its dated entries older than the ones shown
+// in full, newest first, one "- YYYY-MM-DD #id first line" line each (see
+// digestLine). The lines are taken one kind at a time in turn, so every
+// kind gets some, until a line no longer fits in the room sections, the
+// footer and unknownNote leave in maxBytes. It sets the digested count of
+// each element of omitted. Store failures are returned as errors.
+func digestSections(ctx context.Context, s *store.Store, project, subproject, label string, sections []contextSection, omitted []omittedHistory, unknownNote string, maxBytes int) ([]contextSection, error) {
+	used := len("# Context: ") + len(label) + len("\n\n")
+	for i, sec := range sections {
+		if i > 0 {
+			used += len(sectionSeparator)
+		}
+		used += len(sec.text)
+	}
+	used += len(sectionSeparator) + footerReserve(omitted, maxBytes)
+	if unknownNote != "" {
+		used += len(unknownNote) + 1
+	}
+	room := maxBytes - used
+	if room <= 0 {
+		return nil, nil
+	}
+
+	headers := make([]string, len(omitted))
+	lines := make([][]string, len(omitted))
+	for i, o := range omitted {
+		headers[i] = digestHeader(o.kind)
+		limit := min(o.total-o.shown, room/minDigestLineBytes+1)
+		heads, err := s.OlderDatedEntries(ctx, project, subproject, o.kind, o.shown, limit)
+		if err != nil {
+			return nil, err
+		}
+		lines[i] = make([]string, len(heads))
+		for j, h := range heads {
+			lines[i][j] = digestLine(h)
+		}
+	}
+
+	taken := make([]int, len(omitted))
+	stopped := make([]bool, len(omitted))
+	for progress := true; progress; {
+		progress = false
+		for i := range omitted {
+			if stopped[i] || taken[i] == len(lines[i]) {
+				continue
+			}
+			cost := len(lines[i][taken[i]])
+			if taken[i] == 0 {
+				cost += len(sectionSeparator) + len(headers[i])
+			}
+			if cost > room {
+				stopped[i] = true
+				continue
+			}
+			room -= cost
+			taken[i]++
+			progress = true
+		}
+	}
+
+	var out []contextSection
+	for i := range omitted {
+		if taken[i] == 0 {
+			continue
+		}
+		omitted[i].digested = taken[i]
+		out = append(out, contextSection{kind: omitted[i].kind, text: headers[i] + strings.Join(lines[i][:taken[i]], "")})
+	}
+	return out, nil
+}
+
+// digestHeader returns the heading of kind's digest section.
+func digestHeader(kind string) string {
+	return "## " + kind + " — older entries, newest first"
+}
+
+// digestLine returns the line of h in a digest section:
+// "\n- YYYY-MM-DD #id first line", the first line as firstLine gives it,
+// cut at digestLineRunes characters.
+func digestLine(h store.EntryHead) string {
+	return fmt.Sprintf("\n- %s #%d %s", h.EntryDate, h.ID, firstLine(h.Head, digestLineRunes))
 }
 
 // contextSection is one kind's part of a load_project_context response:
@@ -288,13 +399,17 @@ type contextSection struct {
 }
 
 // omittedHistory records that only shown of the total non-archived dated
-// entries of kind were included. oldestShown is the date of the oldest
-// dated entry included, or "" when none was.
+// entries of kind were included in full. oldestShown is the date of the
+// oldest dated entry included, or "" when none was. digest, set by summary
+// mode's defaults, means older entries may be listed in a digest section;
+// then digested counts the ones that were.
 type omittedHistory struct {
 	kind        string
 	shown       int
 	total       int
 	oldestShown string
+	digest      bool
+	digested    int
 }
 
 // Bounds of the notes a load_project_context response may end with: the
@@ -338,19 +453,68 @@ func omittedFooter(omitted []omittedHistory, maxBytes int) string {
 	if len(omitted) == 0 {
 		return ""
 	}
-	const howToLoad = `load more with "max_entries" or "since", or set "mode" to "full"`
+	if footer := longOmittedFooter(omitted); len(footer) <= maxBytes/4 {
+		return footer
+	}
+	return shortOmittedFooter(omitted)
+}
+
+// Hints the omitted-history footer ends with: how to load more entries in
+// full, and, when a digest lists older entries, how to read one of them.
+const (
+	howToLoadMore   = `load more with "max_entries" or "since", or set "mode" to "full"`
+	howToReadDigest = `find a digest entry with search_memory, or see its full text with read_memory ("with_ids" shows the ids); `
+)
+
+// longOmittedFooter returns the omitted-history footer with one clause per
+// kind of omitted. In summary mode's defaults (digest set), a clause says
+// how many entries were shown in full, how many as digest lines and how
+// many were left out; otherwise how many were shown.
+func longOmittedFooter(omitted []omittedHistory) string {
 	clauses := make([]string, len(omitted))
 	for i, o := range omitted {
-		clauses[i] = fmt.Sprintf("%s: %d of %d dated entries shown", o.kind, o.shown, o.total)
+		if o.digest {
+			clauses[i] = fmt.Sprintf("%s: %d of %d dated entries in full, %d as digest lines, %d left out",
+				o.kind, o.shown, o.total, o.digested, o.total-o.shown-o.digested)
+		} else {
+			clauses[i] = fmt.Sprintf("%s: %d of %d dated entries shown", o.kind, o.shown, o.total)
+		}
 		if o.oldestShown != "" {
 			clauses[i] += fmt.Sprintf(" (oldest shown %s)", o.oldestShown)
 		}
 	}
-	footer := fmt.Sprintf("[older history omitted — %s; %s]", strings.Join(clauses, "; "), howToLoad)
-	if len(footer) > maxBytes/4 {
-		footer = fmt.Sprintf("[older history omitted in %d %s; %s]", len(omitted), pluralize(len(omitted), "file", "files"), howToLoad)
+	if omitted[0].digest {
+		return fmt.Sprintf("[older history condensed — %s; %s%s]", strings.Join(clauses, "; "), howToReadDigest, howToLoadMore)
 	}
-	return footer
+	return fmt.Sprintf("[older history omitted — %s; %s]", strings.Join(clauses, "; "), howToLoadMore)
+}
+
+// shortOmittedFooter returns the omitted-history footer that only counts
+// the kinds of omitted.
+func shortOmittedFooter(omitted []omittedHistory) string {
+	files := pluralize(len(omitted), "file", "files")
+	if omitted[0].digest {
+		return fmt.Sprintf("[older history condensed in %d %s; %s%s]", len(omitted), files, howToReadDigest, howToLoadMore)
+	}
+	return fmt.Sprintf("[older history omitted in %d %s; %s]", len(omitted), files, howToLoadMore)
+}
+
+// footerReserve returns the most bytes omittedFooter(omitted, maxBytes) can
+// take once the digested counts of omitted are set, whatever they are: the
+// long form with every count at its widest, unless that is over a quarter
+// of maxBytes, and at least the short form.
+func footerReserve(omitted []omittedHistory, maxBytes int) int {
+	widest := slices.Clone(omitted)
+	for i := range widest {
+		widest[i].digested = widest[i].total - widest[i].shown
+	}
+	// The count left out takes at most as many digits as the count of
+	// digest lines at its widest.
+	long := len(longOmittedFooter(widest))
+	for _, o := range widest {
+		long += len(fmt.Sprint(o.digested)) - 1
+	}
+	return max(min(long, maxBytes/4), len(shortOmittedFooter(omitted)))
 }
 
 // buildContext joins the "# Context: label" header and sections into one

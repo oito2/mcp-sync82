@@ -260,9 +260,9 @@ Nomear a tool explicitamente garante que a IA a use em vez de responder com conh
 
 ### O contexto carregado não traz progresso ou decisões antigas
 
-**Sintoma:** depois do `load_project_context`, a IA só conhece as últimas entradas de `progress`/`decisions`, e a resposta termina com `[older history omitted — ...]`.
+**Sintoma:** depois do `load_project_context`, a IA só conhece as últimas entradas de `progress`/`decisions`, e a resposta termina com `[older history condensed — ...]` ou `[older history omitted — ...]`.
 
-**Causa:** por padrão o `load_project_context` roda no modo `summary`: as 10 entradas datadas mais recentes de cada log, dentro de 40 KB, para a resposta caber nos limites de saída de tools dos clientes MCP. O Claude Code, por exemplo, salva em arquivo um resultado com mais de 50.000 caracteres em vez de mostrá-lo.
+**Causa:** por padrão o `load_project_context` roda no modo `summary`: as 10 entradas datadas mais recentes de cada log por inteiro e as mais antigas como resumos de uma linha, dentro de 40 KB, para a resposta caber nos limites de saída de tools dos clientes MCP. O Claude Code, por exemplo, salva em arquivo um resultado com mais de 50.000 caracteres em vez de mostrá-lo.
 
 **Solução:** peça o que precisa — uma data ("carregue as decisões desde 2026-09-01" → `since`), um número de entradas (`max_entries`) ou tudo (`mode: "full"`). Para achar uma entrada antiga específica, o `search_memory` sai mais barato que carregar o histórico inteiro.
 

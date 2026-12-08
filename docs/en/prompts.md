@@ -63,7 +63,7 @@ Requests you can type to your AI agent, in plain language, to make it use sync82
 - **Expected parameters:** none (the current workspace), or the project's name.
 - **Example:**
   > "Load the project context before we start."
-- **Expected output:** `load_project_context` returns every non-blank memory file in one block: `memory`, `architecture`, `stack` and `next_steps` first and in full, then the other files in alphabetical order. Logs such as `progress` and `decisions` bring only their 10 most recent dated entries; a footer says how many were left out.
+- **Expected output:** `load_project_context` returns every non-blank memory file in one block: `memory`, `architecture`, `stack` and `next_steps` first and in full, then the other files in alphabetical order. Logs such as `progress` and `decisions` bring only their 10 most recent dated entries in full and older ones as one-line digests (date, id, first line); a footer counts them.
 
 ### Start or end a session with a shortcut
 

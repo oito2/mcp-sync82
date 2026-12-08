@@ -512,7 +512,7 @@
         "type": "integer"
       },
       "mode": {
-        "description": "\"summary\" (default): the 10 most recent dated entries per log, cut at 40 KB. \"full\": every entry, cut at 200 KB. since, max_entries and max_bytes override these defaults.",
+        "description": "\"summary\" (default): the 10 most recent dated entries per log in full, then one digest line per older entry while they fit, cut at 40 KB. \"full\": every entry, cut at 200 KB. since, max_entries and max_bytes override these defaults; with since or max_entries there is no digest.",
         "enum": [
           "summary",
           "full"

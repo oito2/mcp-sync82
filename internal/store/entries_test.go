@@ -21,8 +21,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 // TestReplaceAllEntries_MultipleDateSections verifies that ReplaceAllEntries
@@ -767,5 +769,60 @@ func BenchmarkRecentEntries(b *testing.B) {
 		if _, err := s.RecentEntries(ctx, SearchScope{}, "", 20); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// TestOlderDatedEntries verifies that OlderDatedEntries returns the active
+// dated entries newest first, same-date ones by insertion position, skips
+// and limits them, keeps the first entryHeadChars characters of each body,
+// leaves out archived and undated entries, and reports a missing project.
+func TestOlderDatedEntries(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	if _, _, err := s.EnsureProject(ctx, "acme", ""); err != nil {
+		t.Fatalf("EnsureProject: %v", err)
+	}
+	long := strings.Repeat("é", entryHeadChars+10)
+	sections := []EntrySection{
+		{Body: "# Progress", Preamble: true},
+		{Date: "2026-01-01", Body: "archived"},
+		{Date: "2026-02-01", Body: "feb a"},
+		{Date: "2026-03-01", Body: long},
+		{Date: "2026-02-01", Body: "feb b"},
+		{Body: "an undated note"},
+	}
+	if err := s.ReplaceAllEntries(ctx, "acme", "", "progress", sections); err != nil {
+		t.Fatalf("ReplaceAllEntries: %v", err)
+	}
+	if _, err := s.ArchiveEntries(ctx, "acme", "", "progress", "2026-01-15", nil); err != nil {
+		t.Fatalf("ArchiveEntries: %v", err)
+	}
+
+	heads, err := s.OlderDatedEntries(ctx, "acme", "", "progress", 0, 10)
+	if err != nil {
+		t.Fatalf("OlderDatedEntries: %v", err)
+	}
+	var got []string
+	for _, h := range heads {
+		head := h.Head
+		if strings.HasPrefix(head, "éé") {
+			head = "long"
+		}
+		got = append(got, h.EntryDate+" "+head)
+	}
+	want := []string{"2026-03-01 long", "2026-02-01 feb b", "2026-02-01 feb a"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("OlderDatedEntries = %q, want %q", got, want)
+	}
+	if n := utf8.RuneCountInString(heads[0].Head); n != entryHeadChars {
+		t.Errorf("head keeps %d characters, want %d", n, entryHeadChars)
+	}
+
+	heads, err = s.OlderDatedEntries(ctx, "acme", "", "progress", 1, 1)
+	if err != nil || len(heads) != 1 || heads[0].Head != "feb b" {
+		t.Errorf("skip 1, limit 1 = %+v, %v; want only \"feb b\"", heads, err)
+	}
+	if _, err := s.OlderDatedEntries(ctx, "nope", "", "progress", 0, 1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing project: err = %v, want ErrNotFound", err)
 	}
 }

@@ -51,7 +51,7 @@ var ResourceTemplates = []ResourceTemplate{
 		URITemplate: resourceScheme + "{project}/context",
 		Name:        "project-context",
 		Title:       "Project context",
-		Description: "A project's memory in one block, as load_project_context returns it by default: current-state files in full and the 10 most recent entries of each log.",
+		Description: "A project's memory in one block, as load_project_context returns it by default: current-state files in full, the 10 most recent entries of each log, and a one-line digest of older entries.",
 	},
 	{
 		URITemplate: resourceScheme + "{project}/files/{file}",

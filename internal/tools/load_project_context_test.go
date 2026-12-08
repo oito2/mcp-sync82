@@ -385,8 +385,10 @@ func runLoadContext(t *testing.T, tool *LoadProjectContextTool, ctx context.Cont
 
 // TestLoadProjectContextTool_SummaryModeIsDefault verifies that, with no
 // mode, only the summaryMaxEntries most recent dated entries are loaded in
-// ascending order, current-state files load in full, and a footer reports
-// how many entries were shown out of how many.
+// full, in ascending order, current-state files load in full, the older
+// entries follow as a digest, one line each and newest first, and a footer
+// reports how many entries were shown in full, as digest lines and not at
+// all.
 func TestLoadProjectContextTool_SummaryModeIsDefault(t *testing.T) {
 	tool, ctx := seedProgress(t, 15)
 	text := runLoadContext(t, tool, ctx, map[string]any{"project": "acme"})
@@ -395,17 +397,23 @@ func TestLoadProjectContextTool_SummaryModeIsDefault(t *testing.T) {
 		t.Errorf("memory should load in full, got: %s", text)
 	}
 	for i := 1; i <= 5; i++ {
-		if strings.Contains(text, fmt.Sprintf("entry %d.", i)) {
-			t.Errorf("entry %d is older than the 10 most recent and should be left out, got: %s", i, text)
+		if strings.Contains(text, fmt.Sprintf("## 2026-01-%02d\n", i)) {
+			t.Errorf("entry %d is older than the 10 most recent and should not load in full, got: %s", i, text)
 		}
 	}
-	if !strings.Contains(text, "entry 6.") || !strings.Contains(text, "entry 15.") {
-		t.Errorf("expected entries 6 to 15, got: %s", text)
+	if !strings.Contains(text, "## 2026-01-06\n- entry 6.") || !strings.Contains(text, "## 2026-01-15\n- entry 15.") {
+		t.Errorf("expected entries 6 to 15 in full, got: %s", text)
 	}
 	if strings.Index(text, "entry 6.") > strings.Index(text, "entry 15.") {
 		t.Errorf("entries should be in ascending order, got: %s", text)
 	}
-	want := "[older history omitted — progress: 10 of 15 dated entries shown (oldest shown 2026-01-06);"
+	digest := "---\n\n## progress — older entries, newest first\n" +
+		"- 2026-01-05 #5 - entry 5.\n- 2026-01-04 #4 - entry 4.\n- 2026-01-03 #3 - entry 3.\n" +
+		"- 2026-01-02 #2 - entry 2.\n- 2026-01-01 #1 - entry 1.\n\n---\n\n"
+	if !strings.Contains(text, digest) {
+		t.Errorf("expected digest %q after the full sections, got: %s", digest, text)
+	}
+	want := "[older history condensed — progress: 10 of 15 dated entries in full, 5 as digest lines, 0 left out (oldest shown 2026-01-06);"
 	if !strings.Contains(text, want) {
 		t.Errorf("expected footer %q, got: %s", want, text)
 	}
@@ -419,8 +427,8 @@ func TestLoadProjectContextTool_SummaryModeIsDefault(t *testing.T) {
 func TestLoadProjectContextTool_SummaryWithoutOmissionHasNoFooter(t *testing.T) {
 	tool, ctx := seedProgress(t, 3)
 	text := runLoadContext(t, tool, ctx, map[string]any{"project": "acme"})
-	if strings.Contains(text, "older history omitted") {
-		t.Errorf("no entries were left out, so there should be no footer, got: %s", text)
+	if strings.Contains(text, "older history") || strings.Contains(text, "older entries") {
+		t.Errorf("no entries were left out, so there should be no digest or footer, got: %s", text)
 	}
 }
 
@@ -604,5 +612,128 @@ func TestLoadProjectContextTool_UnknownFilesNoteKeepsToMaxBytes(t *testing.T) {
 	text := runTool(t, tool, map[string]any{"project": "acme", "files": files, "max_bytes": minContextBytes}).Text
 	if len(text) > minContextBytes || !strings.Contains(text, "[10 requested files not found]") || !strings.Contains(text, "[context truncated") {
 		t.Fatalf("response of %d bytes (max %d):\n%s", len(text), minContextBytes, text)
+	}
+}
+
+// TestLoadProjectContextTool_DigestFillsTheBudget verifies that the digest
+// lists older entries until the summary budget is used, that the response
+// stays within max_bytes without a truncation note, that the logs take
+// digest lines in turn, and that the footer counts the entries left out.
+func TestLoadProjectContextTool_DigestFillsTheBudget(t *testing.T) {
+	tool, ctx := seedProgress(t, 0)
+	s, err := tool.Stores.Get(ctx, tool.Resolver.DefaultDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("word ", 40)
+	for i := 1; i <= 200; i++ {
+		date := fmt.Sprintf("2025-%02d-%02d", i%12+1, i%28+1)
+		for _, kind := range []string{"progress", "decisions"} {
+			if err := s.AppendEntry(ctx, "acme", "", kind, date, fmt.Sprintf("## %s\n%s %d %s", date, kind, i, long)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const maxBytes = 8192
+	text := runLoadContext(t, tool, ctx, map[string]any{"project": "acme", "max_bytes": maxBytes})
+	if len(text) > maxBytes {
+		t.Fatalf("response is %d bytes, want at most %d", len(text), maxBytes)
+	}
+	if strings.Contains(text, "context truncated") {
+		t.Errorf("the digest should fit without truncation, got: %s", text)
+	}
+	if len(text) < maxBytes-200 {
+		t.Errorf("response is %d bytes, the digest should fill most of the %d-byte budget", len(text), maxBytes)
+	}
+
+	var counts [2]int
+	for i, kind := range []string{"progress", "decisions"} {
+		header := "## " + kind + " — older entries, newest first\n"
+		start := strings.Index(text, header)
+		if start < 0 {
+			t.Fatalf("no digest for %s, got: %s", kind, text)
+		}
+		section, _, _ := strings.Cut(text[start+len(header):], "\n\n")
+		for line := range strings.SplitSeq(section, "\n") {
+			if !strings.HasPrefix(line, "- 2025-") || !strings.Contains(line, " "+kind+" ") || !strings.HasSuffix(line, "…") {
+				t.Errorf("digest line %q is not \"- date #id first line…\"", line)
+			}
+			if n := utf8.RuneCountInString(line[strings.Index(line, kind):]); n != digestLineRunes+1 {
+				t.Errorf("digest line %q keeps %d characters of the entry, want %d and \"…\"", line, n-1, digestLineRunes)
+			}
+			counts[i]++
+		}
+	}
+	if d := counts[0] - counts[1]; d < -1 || d > 1 {
+		t.Errorf("progress has %d digest lines and decisions %d, want them taken in turn", counts[0], counts[1])
+	}
+	for i, kind := range []string{"progress", "decisions"} {
+		want := fmt.Sprintf("%s: 10 of 200 dated entries in full, %d as digest lines, %d left out", kind, counts[i], 190-counts[i])
+		if !strings.Contains(text, want) {
+			t.Errorf("footer should say %q, got: %s", want, text)
+		}
+	}
+}
+
+// TestLoadProjectContextTool_NoDigestWithExplicitFilters verifies that the
+// digest is only added with summary mode's defaults: not with since or
+// max_entries, and not in full mode.
+func TestLoadProjectContextTool_NoDigestWithExplicitFilters(t *testing.T) {
+	tool, ctx := seedProgress(t, 15)
+	for _, args := range []map[string]any{
+		{"project": "acme", "max_entries": 10},
+		{"project": "acme", "since": "2026-01-06"},
+		{"project": "acme", "mode": "full", "max_entries": 10},
+	} {
+		text := runLoadContext(t, tool, ctx, args)
+		if strings.Contains(text, "older entries, newest first") || strings.Contains(text, "condensed") {
+			t.Errorf("%v: unexpected digest, got: %s", args, text)
+		}
+		if !strings.Contains(text, "[older history omitted — progress: 10 of 15 dated entries shown (oldest shown 2026-01-06);") {
+			t.Errorf("%v: expected the plain footer, got: %s", args, text)
+		}
+	}
+}
+
+// TestLoadProjectContextTool_NoDigestRoomWhenSectionsFillTheBudget verifies
+// that no digest is added when the full sections already use max_bytes,
+// and that the footer then counts every older entry as left out.
+func TestLoadProjectContextTool_NoDigestRoomWhenSectionsFillTheBudget(t *testing.T) {
+	tool, ctx := seedProgress(t, 15)
+	s, err := tool.Stores.Get(ctx, tool.Resolver.DefaultDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteDocument(ctx, "acme", "", "memory", strings.Repeat("line of text\n", 200)); err != nil {
+		t.Fatal(err)
+	}
+	text := runLoadContext(t, tool, ctx, map[string]any{"project": "acme", "max_bytes": 2048})
+	if len(text) > 2048 {
+		t.Errorf("response is %d bytes, want at most 2048", len(text))
+	}
+	if strings.Contains(text, "older entries, newest first") {
+		t.Errorf("there is no room for a digest, got: %s", text)
+	}
+	if !strings.Contains(text, "progress: 10 of 15 dated entries in full, 0 as digest lines, 5 left out") {
+		t.Errorf("footer should count the 5 older entries as left out, got: %s", text)
+	}
+}
+
+// TestLoadProjectContextTool_ResourceMatchesSummaryDefault verifies that
+// the sync82://projects/{p}/context resource renders the same text as the
+// tool's default summary mode, digest included.
+func TestLoadProjectContextTool_ResourceMatchesSummaryDefault(t *testing.T) {
+	tool, ctx := seedProgress(t, 15)
+	want := runLoadContext(t, tool, ctx, map[string]any{"project": "acme"})
+	res := &Resources{Resolver: tool.Resolver, Stores: tool.Stores}
+	got, err := res.Read(ctx, "sync82://projects/acme/context")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if got != want {
+		t.Errorf("resource = %q, want the tool's %q", got, want)
+	}
+	if !strings.Contains(got, "older entries, newest first") {
+		t.Errorf("resource has no digest: %s", got)
 	}
 }

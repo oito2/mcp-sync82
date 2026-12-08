@@ -498,6 +498,52 @@ func (s *Store) EntryStats(ctx context.Context, project, subproject, kind string
 	return st, nil
 }
 
+// EntryHead is the start of a dated entry, as OlderDatedEntries returns it:
+// the entry's ID and EntryDate, and Head, the first entryHeadChars
+// characters of its body.
+type EntryHead struct {
+	ID        int64
+	EntryDate string
+	Head      string
+}
+
+// entryHeadChars is the number of body characters an EntryHead keeps.
+const entryHeadChars = 1024
+
+// OlderDatedEntries returns the non-archived dated entries of (project,
+// kind) newest first — by date, then by insertion position, the order
+// ReadEntriesSince's maxEntries uses — skipping the first skip of them and
+// returning at most limit. It returns an error wrapping ErrNotFound when
+// the project or subproject does not exist, or a database error.
+func (s *Store) OlderDatedEntries(ctx context.Context, project, subproject, kind string, skip, limit int) ([]EntryHead, error) {
+	project, subproject, kind = normalizeName(project), normalizeName(subproject), normalizeName(kind)
+	projectID, err := s.resolveProjectID(ctx, project, subproject)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, entry_date, substr(body, 1, ?) FROM entries
+		 WHERE project_id = ? AND kind = ? AND archived = 0 AND entry_date IS NOT NULL
+		 ORDER BY entry_date DESC, position DESC LIMIT ? OFFSET ?`,
+		entryHeadChars, projectID, kind, limit, skip)
+	if err != nil {
+		return nil, fmt.Errorf("read older entries %s/%s: %w", label(project, subproject), kind, err)
+	}
+	defer rows.Close()
+	var out []EntryHead
+	for rows.Next() {
+		var e EntryHead
+		if err := rows.Scan(&e.ID, &e.EntryDate, &e.Head); err != nil {
+			return nil, fmt.Errorf("scan older entry %s/%s: %w", label(project, subproject), kind, err)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read older entries %s/%s: %w", label(project, subproject), kind, err)
+	}
+	return out, nil
+}
+
 // ArchiveResult summarizes the outcome of an ArchiveEntries call: Archived is
 // the number of entries archived by the call, OldestDate and NewestDate the
 // range of their dates ("" when none was archived), Kept the number of

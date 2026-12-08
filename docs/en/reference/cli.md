@@ -214,7 +214,7 @@ sync82 search <query> --path <vault>
 Prints a project's memory — the CLI equivalent of the [`load_project_context`](./tools.md#load_project_context) tool, with the same output.
 
 ```bash
-sync82 context <project> [subproject]                   # summary: recent history, current-state files in full
+sync82 context <project> [subproject]                   # summary: recent history, older entries as digest lines
 sync82 context <project> --full                         # everything (mode "full")
 sync82 context <project> --since 2026-09-01 --max-entries 50 --max-bytes 100000
 sync82 context <project> --files memory,next_steps

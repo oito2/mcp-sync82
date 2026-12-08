@@ -268,15 +268,29 @@ Load a project's memory (every non-blank file) concatenated into one context blo
 |---|---|---|---|
 | `project`, `subproject`, `workspace_root`, `search_parent_dirs` | — | ❌ | Standard context arguments. |
 | `files` | array of strings | ❌ | Only load these specific files/kinds, instead of everything. A name with no file is listed as `[no file named: …]`, or counted (`[N requested files not found]`) when that note would take more than a quarter of `max_bytes`. |
-| `mode` | string (`summary` \| `full`) | ❌ | `summary` (default): the 10 most recent dated entries per append-only kind, response cut at 40 KB. `full`: every entry, response cut at 200 KB. `since`, `max_entries` and `max_bytes` override these defaults. |
+| `mode` | string (`summary` \| `full`) | ❌ | `summary` (default): the 10 most recent dated entries per append-only kind in full, then a one-line digest of older entries while they fit, response cut at 40 KB. `full`: every entry, response cut at 200 KB. `since`, `max_entries` and `max_bytes` override these defaults. |
 | `since` | string (`YYYY-MM-DD`) | ❌ | Only include dated entries (`progress`, `decisions`, or a custom append kind) on or after this date. Undated entries are always included. Overwrite-style files are unaffected. In `summary` mode, giving `since` lifts the default 10-entry limit. |
 | `max_entries` | integer | ❌ | Only include the most recent N dated entries per append-only kind (default 10 in `summary` mode). Undated entries (such as a title before the first dated entry) are always included and don't count toward N. Overwrite-style files are unaffected. |
 | `max_bytes` | integer | ❌ | Maximum size of the response, in bytes (default 40960 = 40 KB in `summary` mode, 204800 = 200 KB in `full` mode; from 1024 to 52428800). |
 | `path` | string | ❌ | Vault path override. |
 
-For a long-running project, `progress`/`decisions` grow without bound, so `summary` mode — the default — loads only recent history: the 10 most recent dated entries of each log, within 40 KB. That stays under the 50,000-character threshold above which Claude Code saves a tool result to a file instead of showing it. `since`/`max_entries` choose a different slice of history, and `mode: "full"` loads every entry. `memory`, `architecture`, `stack`, and `next_steps` always load in full: they represent current state, not history, so there's nothing dated to filter. They come first, followed by the other files in alphabetical order.
+For a long-running project, `progress`/`decisions` grow without bound, so `summary` mode — the default — loads only recent history in full: the 10 most recent dated entries of each log, within 40 KB. That stays under the 50,000-character threshold above which Claude Code saves a tool result to a file instead of showing it. `since`/`max_entries` choose a different slice of history, and `mode: "full"` loads every entry. `memory`, `architecture`, `stack`, and `next_steps` always load in full: they represent current state, not history, so there's nothing dated to filter. They come first, followed by the other files in alphabetical order.
 
-When dated entries are left out — by the `summary` default, `since` or `max_entries` — the response ends with a footer per kind, for example:
+With the `summary` defaults (no `since` or `max_entries`), the older entries of each log follow the full sections as a digest — one line per entry, newest first, with its date, its id and its first line (cut at 120 characters; `## YYYY-MM-DD` headers skipped):
+
+```text
+## progress — older entries, newest first
+- 2026-09-14 #812 Moved the installer backups next to the client config
+- 2026-09-12 #806 Fixed the FTS5 quoting of search terms
+```
+
+The digest takes as many lines as fit in `max_bytes`, one log at a time in turn, so every log gets some. The id is the one `edit_entry` takes and `read_memory` shows with `with_ids`; `search_memory` finds an entry by its words. The footer then counts, per log, the entries shown in full, as digest lines and left out:
+
+```text
+[older history condensed — progress: 10 of 142 dated entries in full, 96 as digest lines, 36 left out (oldest shown 2026-09-15); find a digest entry with search_memory, or see its full text with read_memory ("with_ids" shows the ids); load more with "max_entries" or "since", or set "mode" to "full"]
+```
+
+When dated entries are left out by `since` or `max_entries`, or in `full` mode by `max_bytes`, there is no digest, and the footer only counts what was shown:
 
 ```text
 [older history omitted — progress: 10 of 142 dated entries shown (oldest shown 2026-09-15); load more with "max_entries" or "since", or set "mode" to "full"]
