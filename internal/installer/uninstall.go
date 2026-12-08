@@ -100,8 +100,12 @@ func uninstallFileTarget(t Target, env Env, stdout, stderr io.Writer) Result {
 
 	fmt.Fprintf(stdout, "\nRemoving from %s...\n", t.Name)
 	failed, manual := unreadable, false
+	var backups []string
 	for _, path := range found {
-		err := removeEntry(t.Shape, path)
+		backup, err := removeEntry(t.Shape, path)
+		if backup != "" {
+			backups = append(backups, backup)
+		}
 		if err != nil {
 			fmt.Fprintf(stderr, "[%s] %v\n", t.Name, err)
 		}
@@ -113,34 +117,39 @@ func uninstallFileTarget(t Target, env Env, stdout, stderr io.Writer) Result {
 			failed = true
 		}
 	}
-	if failed {
-		return reportFailed(stdout, t.Name)
+	result := ResultOK
+	switch {
+	case failed:
+		result = reportFailed(stdout, t.Name)
+	case manual:
+		result = reportManual(stdout, t.Name)
+	default:
+		fmt.Fprintf(stdout, "  ✓  %s — removed.\n", t.Name)
 	}
-	if manual {
-		return reportManual(stdout, t.Name)
-	}
-	fmt.Fprintf(stdout, "  ✓  %s — removed.\n", t.Name)
-	return ResultOK
+	printBackups(stdout, backups)
+	return result
 }
 
 // removeEntry deletes the sync82 key from the shape's object in the config
 // file at path, keeping every other key, the file mode and a symlink at
-// path. A file with comments or trailing commas is left unchanged and the
-// error, a *manualEditError, says what to remove by hand.
-func removeEntry(shape Shape, path string) error {
+// path, and returns the path of the backup made before rewriting it (see
+// writeServers), or "" when none was made. A file with comments or trailing
+// commas is left unchanged and the error, a *manualEditError, says what to
+// remove by hand.
+func removeEntry(shape Shape, path string) (backup string, err error) {
 	cfg, strict, raw, err := loadConfig(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	servers, ok := cfg[shape.Key].(map[string]any)
 	if !ok {
-		return nil
+		return "", nil
 	}
 	if _, ok := servers[serverName]; !ok {
-		return nil
+		return "", nil
 	}
 	if !strict {
-		return &manualEditError{fmt.Sprintf("%s contains comments or trailing commas, so it was left unchanged. Remove the %q entry from its %q object by hand", path, serverName, shape.Key)}
+		return "", &manualEditError{fmt.Sprintf("%s contains comments or trailing commas, so it was left unchanged. Remove the %q entry from its %q object by hand", path, serverName, shape.Key)}
 	}
 	return writeServers(path, raw, shape.Key, func(servers []jsonMember) []jsonMember {
 		return slices.DeleteFunc(servers, func(m jsonMember) bool { return m.key == serverName })

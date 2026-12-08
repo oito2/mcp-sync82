@@ -167,8 +167,12 @@ func installFileTarget(t Target, env Env, binaryPath string, stdout, stderr io.W
 		return reportFailed(stdout, t.Name)
 	}
 	updated, failed, manual := false, false, false
+	var backups []string
 	for _, path := range paths {
-		existed, err := writeEntry(t.Shape, path, binaryPath)
+		existed, backup, err := writeEntry(t.Shape, path, binaryPath)
+		if backup != "" {
+			backups = append(backups, backup)
+		}
 		if manualErr := (*manualEditError)(nil); errors.As(err, &manualErr) {
 			fmt.Fprintf(stderr, "[%s] %v\n", t.Name, err)
 			manual = true
@@ -181,37 +185,50 @@ func installFileTarget(t Target, env Env, binaryPath string, stdout, stderr io.W
 		}
 		updated = updated || existed
 	}
-	if failed {
-		return reportFailed(stdout, t.Name)
+	result := ResultOK
+	switch {
+	case failed:
+		result = reportFailed(stdout, t.Name)
+	case manual:
+		result = reportManual(stdout, t.Name)
+	default:
+		reportInstalled(stdout, t.Name, updated)
 	}
-	if manual {
-		return reportManual(stdout, t.Name)
+	printBackups(stdout, backups)
+	return result
+}
+
+// printBackups prints the line naming each backup made of a config file
+// before it was rewritten.
+func printBackups(stdout io.Writer, backups []string) {
+	for _, b := range backups {
+		fmt.Fprintf(stdout, "  Backup: %s\n", b)
 	}
-	reportInstalled(stdout, t.Name, updated)
-	return ResultOK
 }
 
 // writeEntry merges sync82's entry into the shape's object in the config
 // file at path, keeping every other key, the file mode and a symlink at
-// path. existed reports whether an entry for sync82 was already there. A
-// file that already holds the wanted entry is left unchanged. Otherwise, a
+// path. existed reports whether an entry for sync82 was already there, and
+// backup is the path of the copy of the file made before rewriting it (see
+// writeServers), or "" when none was made. A file that already holds the
+// wanted entry is left unchanged. Otherwise, a
 // file with comments or trailing commas is left unchanged and the error,
 // a *manualEditError, carries the entry to add by hand. It returns an error
 // when the file cannot be read or parsed, shape has no Entry, the shape's key
 // holds a value that is not a JSON object, or the file cannot be written.
-func writeEntry(shape Shape, path, binaryPath string) (existed bool, err error) {
+func writeEntry(shape Shape, path, binaryPath string) (existed bool, backup string, err error) {
 	if shape.Entry == nil {
-		return false, fmt.Errorf("%s: no entry format defined", path)
+		return false, "", fmt.Errorf("%s: no entry format defined", path)
 	}
 	cfg, strict, raw, err := loadConfig(path)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	if v, present := cfg[shape.Key]; present && v != nil {
 		if _, ok := v.(map[string]any); !ok {
 			// Replacing it with an object holding only sync82 would drop
 			// whatever the user keeps there.
-			return false, fmt.Errorf("%s: %q is not a JSON object, so the file was left unchanged; fix it, then install again", path, shape.Key)
+			return false, "", fmt.Errorf("%s: %q is not a JSON object, so the file was left unchanged; fix it, then install again", path, shape.Key)
 		}
 	}
 	servers := asObject(cfg[shape.Key])
@@ -220,19 +237,20 @@ func writeEntry(shape Shape, path, binaryPath string) (existed bool, err error) 
 	if existed && entryMatches(current, entry) {
 		// Already registered as wanted: the file stays as it is, comments
 		// included.
-		return true, nil
+		return true, "", nil
 	}
 	if !strict {
 		snippet, _ := json.MarshalIndent(map[string]any{shape.Key: map[string]any{serverName: entry}}, "", "  ")
-		return existed, &manualEditError{fmt.Sprintf("%s contains comments or trailing commas, so it was left unchanged. Add this entry to it by hand:\n%s", path, snippet)}
+		return existed, "", &manualEditError{fmt.Sprintf("%s contains comments or trailing commas, so it was left unchanged. Add this entry to it by hand:\n%s", path, snippet)}
 	}
 	value, err := marshalNoEscape(entry)
 	if err != nil {
-		return existed, err
+		return existed, "", err
 	}
-	return existed, writeServers(path, raw, shape.Key, func(servers []jsonMember) []jsonMember {
+	backup, err = writeServers(path, raw, shape.Key, func(servers []jsonMember) []jsonMember {
 		return setMember(servers, serverName, value)
 	})
+	return existed, backup, err
 }
 
 // jsonMember is one key of a JSON object and its value as written.
@@ -248,24 +266,81 @@ type jsonMember struct {
 // keys keep their order. The file is written indented with two spaces and
 // a trailing newline, keeping the mode of an existing file and a symlink at
 // path.
-func writeServers(path string, raw []byte, key string, edit func([]jsonMember) []jsonMember) error {
+//
+// When the file exists and the new content differs from it, its current
+// bytes are first copied to a backup next to path (see backupConfig), whose
+// path is returned; the file is not rewritten if the backup fails. A file
+// whose content would not change is not written at all, and backup is "".
+func writeServers(path string, raw []byte, key string, edit func([]jsonMember) []jsonMember) (backup string, err error) {
 	top, err := objectMembers(raw)
 	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	var servers []jsonMember
 	if v, ok := memberValue(top, key); ok && !bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
 		if servers, err = objectMembers(v); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return "", fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	top = setMember(top, key, encodeMembers(edit(servers)))
 	var out bytes.Buffer
 	if err := json.Indent(&out, encodeMembers(top), "", "  "); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	out.WriteByte('\n')
-	return fsutil.AtomicWriteFile(path, out.Bytes(), 0o644)
+
+	current, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return "", fmt.Errorf("%s: %w", path, err)
+	case bytes.Equal(current, out.Bytes()):
+		return "", nil
+	default:
+		if backup, err = backupConfig(path, current); err != nil {
+			return "", fmt.Errorf("%s: back up before rewriting: %w; the file was left unchanged", path, err)
+		}
+	}
+	return backup, fsutil.AtomicWriteFile(path, out.Bytes(), 0o644)
+}
+
+// backupSuffix starts the name of a config file's backup, followed by the
+// UTC time the backup was made.
+const backupSuffix = ".sync82-bak-"
+
+// backupTimeFormat is the UTC time in a backup's name: no ":", so the name
+// is valid on Windows too.
+const backupTimeFormat = "20060102T150405Z"
+
+// now returns the current time; tests replace it.
+var now = time.Now
+
+// backupConfig writes data, the current content of the config file at path,
+// to a new file next to path named <path>.sync82-bak-<UTC time>, adding
+// "-2", "-3"… when that name is taken, with the permission bits of the file
+// path resolves to. The copy is written atomically and never follows a
+// symlink. It returns the backup's path.
+func backupConfig(path string, data []byte) (string, error) {
+	perm := os.FileMode(0o600)
+	if info, err := os.Stat(path); err == nil {
+		perm = info.Mode().Perm()
+	}
+	base := path + backupSuffix + now().UTC().Format(backupTimeFormat)
+	name := base
+	for i := 2; ; i++ {
+		_, err := os.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		name = fmt.Sprintf("%s-%d", base, i)
+	}
+	if err := fsutil.AtomicReplaceFile(name, data, perm); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // objectMembers decodes raw, a JSON object, into its members in the order

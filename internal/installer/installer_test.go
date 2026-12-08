@@ -25,6 +25,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testEnv returns an Env for goos with home as the home directory, vars as
@@ -549,7 +550,7 @@ func TestWriteEntry_KeepsKeyOrder(t *testing.T) {
 		return string(raw)
 	}
 
-	if _, err := writeEntry(shapeMCPServers, path, "/opt/sync82"); err != nil {
+	if _, _, err := writeEntry(shapeMCPServers, path, "/opt/sync82"); err != nil {
 		t.Fatalf("writeEntry: %v", err)
 	}
 	want := `{
@@ -582,14 +583,14 @@ func TestWriteEntry_KeepsKeyOrder(t *testing.T) {
 	}
 
 	// A changed binary path replaces the entry where it is.
-	if _, err := writeEntry(shapeMCPServers, path, "/new/sync82"); err != nil {
+	if _, _, err := writeEntry(shapeMCPServers, path, "/new/sync82"); err != nil {
 		t.Fatalf("writeEntry again: %v", err)
 	}
 	if got := read(); got != strings.Replace(want, "/opt/sync82", "/new/sync82", 1) {
 		t.Fatalf("after reinstall:\n%s", got)
 	}
 
-	if err := removeEntry(shapeMCPServers, path); err != nil {
+	if _, err := removeEntry(shapeMCPServers, path); err != nil {
 		t.Fatalf("removeEntry: %v", err)
 	}
 	removed := strings.Replace(want, `,
@@ -618,11 +619,172 @@ func TestWriteEntry_MissingNullAndDuplicateKeys(t *testing.T) {
 		if err := os.WriteFile(path, []byte(c.in), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := writeEntry(shapeMCPServers, path, "/opt/sync82"); err != nil {
+		if _, _, err := writeEntry(shapeMCPServers, path, "/opt/sync82"); err != nil {
 			t.Fatalf("%s: writeEntry: %v", c.name, err)
 		}
 		if raw, err := os.ReadFile(path); err != nil || string(raw) != c.want {
 			t.Errorf("%s: file = %q, %v; want %q", c.name, raw, err, c.want)
 		}
+	}
+}
+
+// fixNow makes backupConfig name backups after a fixed UTC time for the
+// rest of the test.
+func fixNow(t *testing.T) {
+	t.Helper()
+	saved := now
+	now = func() time.Time { return time.Date(2026, 12, 8, 14, 5, 9, 0, time.FixedZone("BRT", -3*3600)) }
+	t.Cleanup(func() { now = saved })
+}
+
+// backupsIn returns the backup files next to configPath.
+func backupsIn(t *testing.T, configPath string) []string {
+	t.Helper()
+	matches, err := filepath.Glob(configPath + backupSuffix + "*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return matches
+}
+
+// TestInstallTarget_File_BacksUpChangedConfig verifies that rewriting an
+// existing config first copies it, byte for byte and with its mode, to
+// <file>.sync82-bak-<UTC time>, names it on stdout, and that a second
+// backup in the same second gets a "-2" suffix.
+func TestInstallTarget_File_BacksUpChangedConfig(t *testing.T) {
+	fixNow(t)
+	home := t.TempDir()
+	configPath := filepath.Join(home, "app", "config.json")
+	const original = "\xef\xbb\xbf{\"mcpServers\": {\"other\": {\"command\": \"x\"}}}"
+	writeFile(t, configPath, original, 0o600)
+
+	got, out, errOut := install(t, fileTargetAt(configPath), testEnv("linux", home, nil))
+	if got != ResultOK {
+		t.Fatalf("InstallTarget() = %q; stderr %q", got, errOut)
+	}
+	wantBackup := configPath + ".sync82-bak-20261208T170509Z"
+	if !strings.Contains(out, "  Backup: "+wantBackup+"\n") {
+		t.Errorf("stdout %q does not name the backup %s", out, wantBackup)
+	}
+	if strings.Contains(filepath.Base(wantBackup), ":") {
+		t.Errorf("backup name %s holds a colon, invalid on Windows", wantBackup)
+	}
+	if raw, err := os.ReadFile(wantBackup); err != nil || string(raw) != original {
+		t.Errorf("backup = %q, %v; want the original bytes %q", raw, err, original)
+	}
+	if runtime.GOOS != "windows" {
+		if info, err := os.Stat(wantBackup); err != nil {
+			t.Errorf("stat backup: %v", err)
+		} else if info.Mode().Perm() != 0o600 {
+			t.Errorf("backup mode = %v, want 0600", info.Mode().Perm())
+		}
+	}
+
+	if _, backup, err := writeEntry(shapeMCPServers, configPath, "/new/sync82"); err != nil || backup != wantBackup+"-2" {
+		t.Errorf("second writeEntry backup = %q, %v; want %q", backup, err, wantBackup+"-2")
+	}
+}
+
+// TestInstallTarget_File_NoBackupWithoutChange verifies that installing
+// into a new config file, and installing again an entry that is already
+// there, make no backup.
+func TestInstallTarget_File_NoBackupWithoutChange(t *testing.T) {
+	home := t.TempDir()
+	configPath := filepath.Join(home, "app", "config.json")
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := testEnv("linux", home, nil)
+	for i, want := range []string{"configured.", "updated."} {
+		got, out, errOut := install(t, fileTargetAt(configPath), env)
+		if got != ResultOK || !strings.Contains(out, want) {
+			t.Fatalf("install %d = %q, stdout %q, stderr %q; want %s", i+1, got, out, errOut, want)
+		}
+		if strings.Contains(out, "Backup:") {
+			t.Errorf("install %d stdout %q names a backup", i+1, out)
+		}
+	}
+	if b := backupsIn(t, configPath); len(b) != 0 {
+		t.Errorf("backups = %v, want none", b)
+	}
+}
+
+// TestWriteServers_UnchangedContentIsNotWritten verifies that a rewrite
+// that would produce the file's current bytes neither writes the file nor
+// backs it up.
+func TestWriteServers_UnchangedContentIsNotWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	const content = "{\n  \"mcpServers\": {\n    \"other\": {\n      \"command\": \"x\"\n    }\n  }\n}\n"
+	writeFile(t, path, content, 0o644)
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := writeServers(path, []byte(content), "mcpServers", func(m []jsonMember) []jsonMember { return m })
+	if err != nil || backup != "" {
+		t.Fatalf("writeServers = %q, %v; want no backup and no error", backup, err)
+	}
+	if info, err := os.Stat(path); err != nil {
+		t.Errorf("stat: %v", err)
+	} else if !info.ModTime().Equal(old) {
+		t.Errorf("file was rewritten: mtime %v, want %v", info.ModTime(), old)
+	}
+	if b := backupsIn(t, path); len(b) != 0 {
+		t.Errorf("backups = %v, want none", b)
+	}
+}
+
+// TestUninstallTarget_File_BacksUpConfig verifies that removing the entry
+// backs the file up first, with the content it had before the removal.
+func TestUninstallTarget_File_BacksUpConfig(t *testing.T) {
+	home := t.TempDir()
+	configPath := filepath.Join(home, "app", "config.json")
+	const registered = `{"mcpServers": {"sync82": {"command": "/opt/sync82"}, "other": {"command": "x"}}}`
+	writeFile(t, configPath, registered, 0o644)
+	got, out, errOut := uninstall(t, fileTargetAt(configPath), testEnv("linux", home, nil))
+	if got != ResultOK {
+		t.Fatalf("UninstallTarget() = %q; stdout %q, stderr %q", got, out, errOut)
+	}
+	backups := backupsIn(t, configPath)
+	if len(backups) != 1 || !strings.Contains(out, "  Backup: "+backups[0]+"\n") {
+		t.Fatalf("backups %v, stdout %q; want one backup named on stdout", backups, out)
+	}
+	if raw, err := os.ReadFile(backups[0]); err != nil || string(raw) != registered {
+		t.Errorf("backup = %q, %v; want the registered config", raw, err)
+	}
+}
+
+// TestBackupConfig_KeepsSymlink verifies that the backup of a config
+// reached through a symlink is a regular file next to the link, with the
+// mode of the file the link points to, and that the link survives.
+func TestBackupConfig_KeepsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits and symlinks")
+	}
+	home := t.TempDir()
+	realPath := filepath.Join(home, "dotfiles", "config.json")
+	writeFile(t, realPath, `{"mcpServers":{}}`, 0o600)
+	link := filepath.Join(home, "app", "config.json")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realPath, link); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, errOut := install(t, fileTargetAt(link), testEnv("linux", home, nil)); got != ResultOK {
+		t.Fatalf("InstallTarget() = %q; stderr=%q", got, errOut)
+	}
+	assertModeAndSymlink(t, link, realPath)
+	backups := backupsIn(t, link)
+	if len(backups) != 1 {
+		t.Fatalf("backups next to the link = %v, want one", backups)
+	}
+	if info, err := os.Lstat(backups[0]); err != nil {
+		t.Errorf("lstat backup: %v", err)
+	} else if !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		t.Errorf("backup %s mode = %v, want a regular file with mode 0600", backups[0], info.Mode())
+	}
+	if b := backupsIn(t, realPath); len(b) != 0 {
+		t.Errorf("backups next to the link target = %v, want none", b)
 	}
 }

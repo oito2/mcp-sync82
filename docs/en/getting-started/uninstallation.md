@@ -47,6 +47,7 @@ What each target cleans:
 
 - **Config files with comments or trailing commas** — a JSONC file (common for Zed's `settings.json` and OpenCode's `opencode.jsonc`) is left unchanged and the target fails with a message naming the file; delete the `sync82` entry from it by hand.
 - **Claude Desktop extension** — if you installed the `sync82.mcpb` bundle, remove it from Claude Desktop's **Settings → Extensions**; `sync82 uninstall claude-desktop` only edits `claude_desktop_config.json`.
+- **Config backups** — every config file `install` or `uninstall` rewrote has a copy next to it, `<file>.sync82-bak-<UTC time>`, made just before the change (`uninstall` prints `Backup: <path>` for each one). Delete them once you no longer need them.
 - **Project-level configs** — sync82 only writes global configs. An entry you added yourself to a project file (for example Cursor's `.cursor/mcp.json` or Antigravity's `.agents/mcp_config.json`) must be removed by hand.
 
 Restart each client afterwards so it stops launching sync82.
