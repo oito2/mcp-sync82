@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Release binaries are built with Go 1.27 (up from 1.26) and the MCP Go SDK v1.9.0 (up from v1.8.0), which enforces the stdio message size limit even when a message arrives in pieces and answers handler failures with the standard JSON-RPC internal error code (`-32603`). Building from source still needs Go 1.26 or newer.
+
 ## [1.3.3] - 2026-11-24
 
 ### Fixed

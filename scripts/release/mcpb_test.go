@@ -468,8 +468,8 @@ func TestLinuxLauncher_RejectsUnsupportedArchitecture(t *testing.T) {
 // first sentence end, ignores abbreviations and collapses whitespace.
 func TestFirstSentence_StopsAtSentenceEnd(t *testing.T) {
 	cases := map[string]string{
-		"List every project.":          "List every project.",
-		"Read a file. Then more text.": "Read a file.",
+		"List every project.":                                           "List every project.",
+		"Read a file. Then more text.":                                  "Read a file.",
 		"Export files (one per kind, e.g. progress.md). Next sentence.": "Export files (one per kind, e.g. progress.md).",
 		"Line one\n  wraps here. Second.":                               "Line one wraps here.",
 		"No terminator":                                                 "No terminator",
