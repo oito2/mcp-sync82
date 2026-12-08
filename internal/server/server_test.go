@@ -373,6 +373,15 @@ func TestServerInfo_AdvertisesIcon(t *testing.T) {
 	}
 }
 
+// TestServerInfo_SendsInstructions verifies that the initialize result
+// carries tools.ServerInstructions.
+func TestServerInfo_SendsInstructions(t *testing.T) {
+	cs := connect(t, nil)
+	if got := cs.InitializeResult().Instructions; got != tools.ServerInstructions {
+		t.Fatalf("instructions = %q, want tools.ServerInstructions", got)
+	}
+}
+
 // TestNew_ServesTheGivenPrompts verifies that the server lists and renders
 // exactly the prompts passed in Options, and offers no resources or
 // completion without Options.Resources.

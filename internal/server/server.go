@@ -42,14 +42,18 @@ type Options struct {
 	Resources         *tools.Resources
 }
 
-// New builds the sync82 MCP server with everything opts lists.
+// New builds the sync82 MCP server with everything opts lists, sending
+// tools.ServerInstructions as its instructions to every client.
 // name/version identify the server to connecting clients; logger receives
 // every diagnostic message and must write only to stderr — stdout is the
 // JSON-RPC channel over the stdio transport. A tool call that creates,
 // renames or deletes a project tells clients the resource list changed,
 // when resources are served.
 func New(name, version string, logger *slog.Logger, opts Options) *mcp.Server {
-	serverOpts := &mcp.ServerOptions{Logger: slog.New(cancelAsInfo{logger.Handler()})}
+	serverOpts := &mcp.ServerOptions{
+		Instructions: tools.ServerInstructions,
+		Logger:       slog.New(cancelAsInfo{logger.Handler()}),
+	}
 	if opts.Resources != nil {
 		serverOpts.CompletionHandler = completionHandler(opts, logger)
 	}
