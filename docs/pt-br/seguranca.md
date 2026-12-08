@@ -8,8 +8,10 @@ As correções de segurança saem só para a última versão minor. Atualize com
 
 | Versão | Suportada |
 |---|---|
-| 1.3.x | ✅ |
-| < 1.3 | ❌ |
+| 1.4.x | ✅ |
+| < 1.4 | ❌ |
+
+Ao atualizar a partir da 1.3.x: a 1.4.0 leva o vault para a versão 5 do schema na primeira vez que o abre, e a 1.3.x não consegue mais abri-lo depois disso. Atualize juntos todas as máquinas e clientes MCP que compartilham um vault.
 
 ## Reportando uma Vulnerabilidade
 

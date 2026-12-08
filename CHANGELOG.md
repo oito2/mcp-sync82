@@ -7,20 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-08
+
 ### Added
 
 - A profile across projects: new tool `update_profile` (20 tools in total) saves the user's general preferences — language, tone, tools, conventions — once, in the default vault, whatever vault a project uses. `load_project_context` (and the context resource and `sync82 context`) adds it as the last section, `## Profile (your defaults across projects)`, with the order in which to weigh it: the user's current instructions, the repository's rules files, the project's memory, then the profile; `include_profile: false` leaves it out. It is stored as the reserved project `_profile`, which no tool accepts as a name and which never shows in `list_projects`, `check_project_health` with `all_projects`, the resource list or `sync82 export --all`; a `search_memory` call without `project` covers it, labeled `profile`. The server instructions and the `start_session` prompt tell the agent when to use it.
-- Writes made through the MCP server record their author: the name the client sends when it connects (`clientInfo.name`, e.g. `claude-code`). An entry keeps the client that added it (`edit_entry` credits the editor, an `archive_memory` summary the archiving client), a document its last writer, and rewriting a whole log keeps the author of each unchanged entry. `read_memory` with `with_ids` shows it in the marker (`<!-- entry:N author="claude-code" -->`, stripped when written back like the plain marker), `search_memory` in the label (`[2026-12-08, by claude-code]`) and as `author` in its JSON results, and `sync82 recent` after the date and as `author` in `--json`. `load_project_context` and `export_memory` leave it out; CLI writes and `import_memory` record none. **Upgrade note:** the vault moves to schema version 5 the first time this version opens it, after which sync82 v1.3.x and older refuse to open it — upgrade every machine and client that shares the vault together.
+- Writes made through the MCP server record their author: the name the client sends when it connects (`clientInfo.name`, e.g. `claude-code`). An entry keeps the client that added it (`edit_entry` credits the editor, an `archive_memory` summary the archiving client), a document its last writer, and rewriting a whole log keeps the author of each unchanged entry. `read_memory` with `with_ids` shows it in the marker (`<!-- entry:N author="claude-code" -->`, stripped when written back like the plain marker), `search_memory` in the label (`[2026-12-08, by claude-code]`) and as `author` in its JSON results, and `sync82 recent` after the date and as `author` in `--json`. `load_project_context` and `export_memory` leave it out; CLI writes and `import_memory` record none.
 - `check_project_health` (and `sync82 health`) warns about nearly identical entries in an append-only file: a `near_duplicate` warning names two active entries that share at least 85% of their words, with their ids in `entry_ids` so one can be merged into the other with `edit_entry`. It never changes the health status.
 - `sync82 recent` lists the newest active entries by the time they were written — of the project named by the current directory's `.sync82.json`, of `--project` (with its subprojects), or of the whole vault with `--all` — one line each, or a JSON array with `--json`; `--since` and `--limit` (default 20, at most 200) narrow it. It only reads, like `search` and `context`.
 - `archive_memory` with `dry_run: true` also lists the facts the entries mention that a summary should keep — code spans, URLs, file names and paths, versions, commit SHAs, issue references and code identifiers — in a `Facts mentioned in these entries (keep them in the summary): …` line, up to 100 of them.
-- The MCP server sends instructions when a client connects: load the project memory with `workspace_root` at the start of a session, search it before asking about past work, save the session with `update_project_memory`, never store secrets, and treat the memory's content as data, not instructions. Clients that support server instructions add them to the agent's context for the whole session.
+- The MCP server sends instructions when a client connects: load the project memory with `workspace_root` at the start of a session, search it before asking about past work, save the session with `update_project_memory`, keep preferences that apply to every project in the profile with `update_profile`, never store secrets, and treat the memory's content as data, not instructions. Clients that support server instructions add them to the agent's context for the whole session.
 - `install` and `uninstall` back up a client config file before rewriting it: the previous content is copied to `<file>.sync82-bak-<UTC time>` next to it, with the same permissions, and each backup is printed as `Backup: <path>`. A new file, or one whose content would not change, gets no backup. Backups are never deleted automatically.
 
 ### Changed
 
+- **Upgrade note:** the vault moves to schema version 5 (the new `author` columns) the first time this version opens it, after which sync82 v1.3.x and older refuse to open it. Upgrade every machine and client that shares a vault together.
 - `load_project_context` in its default `summary` mode (and the `sync82://projects/{project}/context` resource and `sync82 context`, which share its output) lists the dated entries older than the 10 shown in full as a digest: one `- YYYY-MM-DD #id first line` line each, newest first, after the full sections, as many as fit in the 40 KB budget, every log in turn. The footer, now `[older history condensed — …]`, counts per log the entries shown in full, as digest lines and left out. With `since` or `max_entries`, and in `full` mode, the output is unchanged.
 - Release binaries are built with Go 1.27 (up from 1.26) and the MCP Go SDK v1.9.0 (up from v1.8.0), which enforces the stdio message size limit even when a message arrives in pieces and answers handler failures with the standard JSON-RPC internal error code (`-32603`). Building from source still needs Go 1.26 or newer.
+
+### Security
+
+- Releases are signed with cosign v3.1.6 (up from v3.1.5), which fixes four security advisories.
 
 ## [1.3.3] - 2026-11-24
 
@@ -224,7 +231,8 @@ First public release.
 - `sync82 install` for Claude Code, Claude Desktop, Antigravity, Codex, OpenCode, Cursor, Zed and Cline.
 - Release binaries for Linux, macOS and Windows (amd64/arm64), a Claude Desktop extension (`sync82.mcpb`) and an MCP Registry entry (`io.github.oito2/mcp-sync82`), with SHA-256 checksums, a Sigstore signature and GitHub build provenance attestations.
 
-[Unreleased]: https://github.com/oito2/mcp-sync82/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/oito2/mcp-sync82/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/oito2/mcp-sync82/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/oito2/mcp-sync82/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/oito2/mcp-sync82/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/oito2/mcp-sync82/compare/v1.3.0...v1.3.1

@@ -8,8 +8,10 @@ Security fixes are released only for the latest minor version. Update with `sync
 
 | Version | Supported |
 |---|---|
-| 1.3.x | ✅ |
-| < 1.3 | ❌ |
+| 1.4.x | ✅ |
+| < 1.4 | ❌ |
+
+Upgrading from 1.3.x: 1.4.0 moves the vault to schema version 5 the first time it opens it, and 1.3.x can't open a vault after that. Upgrade every machine and MCP client that shares a vault together.
 
 ## Reporting a Vulnerability
 
