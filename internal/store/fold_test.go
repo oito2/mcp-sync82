@@ -78,6 +78,20 @@ func TestFoldRune_CacheAndFastPathMatchTheSlowFold(t *testing.T) {
 // the first token is left out when the query begins inside it, the last
 // one is a prefix when the query ends inside it, and a query without a
 // usable token gives "" (full scan).
+func TestFTSString_DoublesQuotes(t *testing.T) {
+	for in, want := range map[string]string{
+		"acao":    `"acao"`,
+		`a"b`:     `"a""b"`,
+		`"`:       `""""`,
+		"":        `""`,
+		`x" OR y`: `"x"" OR y"`,
+	} {
+		if got := ftsString(in); got != want {
+			t.Errorf("ftsString(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestExactPrefilter(t *testing.T) {
 	for query, want := range map[string]string{
 		"session 42":   `"42"*`,

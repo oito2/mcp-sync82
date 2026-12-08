@@ -17,6 +17,7 @@ package store
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -392,6 +393,29 @@ func TestSearchText_NegativePagingAndCRLF(t *testing.T) {
 			if strings.HasSuffix(r.Line, "\r") {
 				t.Errorf("%s: line %q keeps its carriage return", mode, r.Line)
 			}
+		}
+	}
+}
+
+// TestSearchText_HugeLimitDoesNotOverflow verifies that a Limit near the
+// largest int returns every remaining line instead of overflowing the page
+// bounds.
+func TestSearchText_HugeLimitDoesNotOverflow(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	if _, _, err := s.EnsureProject(ctx, "acme", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WriteDocument(ctx, "acme", "", "memory", "first needle\nsecond needle\nthird needle"); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []SearchMode{SearchWords, SearchExact} {
+		results, _, err := s.SearchText(ctx, SearchOptions{Query: "needle", Mode: mode, Scope: SearchScope{Project: "acme"}, Offset: 1, Limit: math.MaxInt})
+		if err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if len(results) != 2 {
+			t.Errorf("%s: got %d results, want 2 (every line after offset 1)", mode, len(results))
 		}
 	}
 }

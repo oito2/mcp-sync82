@@ -259,7 +259,13 @@ func (s *Store) SearchText(ctx context.Context, opts SearchOptions) ([]SearchRes
 	if offset >= len(all) {
 		return []SearchResult{}, info, nil
 	}
-	end := min(offset+limit+1, len(all))
+	// The page holds limit+1 lines, or the rest of all when fewer remain;
+	// comparing against the remaining count keeps a huge limit from
+	// overflowing offset+limit+1.
+	end := len(all)
+	if limit < end-offset {
+		end = offset + limit + 1
+	}
 	out := make([]SearchResult, 0, end-offset)
 	for _, m := range all[offset:end] {
 		out = append(out, m.SearchResult)

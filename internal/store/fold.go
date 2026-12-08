@@ -192,7 +192,7 @@ func ftsQuery(terms []searchTerm, mode SearchMode) string {
 		for i, t := range terms {
 			texts[i] = t.text
 		}
-		q := `"` + strings.Join(texts, " ") + `"`
+		q := ftsString(strings.Join(texts, " "))
 		if terms[len(terms)-1].prefix {
 			q += "*"
 		}
@@ -200,12 +200,19 @@ func ftsQuery(terms []searchTerm, mode SearchMode) string {
 	}
 	parts := make([]string, len(terms))
 	for i, t := range terms {
-		parts[i] = `"` + t.text + `"`
+		parts[i] = ftsString(t.text)
 		if t.prefix {
 			parts[i] += "*"
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+// ftsString returns s as an FTS5 string literal: wrapped in double quotes,
+// with each double quote inside it doubled, so FTS5 reads all of s as text
+// and none of it as query syntax.
+func ftsString(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }
 
 // termMatches reports whether the folded token tok matches term.
@@ -276,7 +283,7 @@ func exactPrefilter(query string) string {
 			safe = prefilterSafe(runes[k])
 		}
 		if tok := foldText(string(runes[i:j])); safe && tok != "" {
-			part := `"` + tok + `"`
+			part := ftsString(tok)
 			if j == len(runes) {
 				part += "*"
 			}
