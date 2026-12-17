@@ -24,6 +24,9 @@ coverage.html
 /.dev/
 /.claude/
 /.codex/
+/.gemini/
+/.geminiignore
+/GEMINI.md
 /.luminavault.json
 /.sync82.json
 /.aiexclude
